@@ -1,0 +1,106 @@
+/* InkBread 테마: Astryx Neutral의 토큰을 덮어쓴다.
+   - 글자는 11(이름표·보조) · 13(기본) · 15(제목) · 20(시작 화면) 네 단계만 쓴다. 굵은 글씨는 제목과 주된 단추에만
+   - 화면 글꼴은 운영체제 기본 글꼴. 명조는 원고와 작품 제목, 시작 화면의 브랜드 문구에만
+   - 화면에서 가장 밝은 것은 원고 한 장이다. 알림은 바탕에 색을 깔지 않고 제목과 기호로 알린다
+   새 화면은 여기 토큰(var(--color-…), --ink·--paper·--desk)만 쓰고 색을 직접 적지 않는다. */
+[data-astryx-theme='neutral'] {
+  --ink: #1d2533;
+  --desk: #f1f0ed;
+  --paper: #ffffff;
+  --rule: #dedcd7;
+  /* 교정: 틀린 말 밑줄, 넣은 글, 뺀 글 */
+  --mark-wrong: #c1121f;
+  --mark-add: rgb(95 122 74 / 0.22);
+  --mark-del: rgb(180 83 60 / 0.16);
+  --sheet-shadow: 0 0 0 1px rgb(29 37 51 / 0.06), 0 1px 3px rgb(29 37 51 / 0.08);
+  --card-shadow: var(--sheet-shadow);
+  --font-serif: 'Noto Serif KR Variable', 'Noto Serif KR', 'AppleMyungjo', 'Batang', serif;
+
+  --font-ui: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Segoe UI', 'Malgun Gothic', sans-serif;
+  --font-family-body: var(--font-ui);
+  --font-family-heading: var(--font-ui);
+  --font-size-xs: 0.6875rem;
+  --font-size-sm: 0.6875rem;
+  --font-size-base: 0.8125rem;
+  --font-size-lg: 0.9375rem;
+  --font-size-xl: 0.9375rem;
+  --font-size-2xl: 1.25rem;
+  --text-label-weight: 400;
+  --radius-inner: 4px;
+  --radius-element: 5px;
+  --radius-container: 8px;
+
+  --color-background-body: var(--desk);
+  --color-background-surface: var(--paper);
+  --color-background-card: var(--paper);
+  --color-background-popover: var(--paper);
+  --color-background-muted: #e5e3de;
+  --color-background-inverted: var(--ink);
+  --color-accent: var(--ink);
+  --color-accent-muted: rgb(29 37 51 / 0.08);
+  --color-neutral: rgb(29 37 51 / 0.07);
+  --color-overlay-hover: rgb(29 37 51 / 0.06);
+  --color-overlay-pressed: rgb(29 37 51 / 0.12);
+  --color-text-primary: var(--ink);
+  --color-text-secondary: #65625c;
+  --color-text-accent: var(--ink);
+  --color-icon-accent: var(--ink);
+  --color-icon-primary: var(--ink);
+  --color-icon-secondary: #65625c;
+  --color-border: var(--rule);
+  --color-border-emphasized: #cfccc5;
+  --color-border-control: #cfccc5;
+  --color-track: #cfccc5;
+
+  /* 알림과 오류 */
+  --color-info: var(--ink);
+  --color-info-muted: var(--paper);
+  --color-on-info-muted: var(--ink);
+  --color-warning-muted: var(--paper);
+  --color-on-warning-muted: var(--ink);
+  --color-error: #c1121f;
+  --color-error-muted: var(--paper);
+  --color-on-error-muted: var(--ink);
+}
+
+/* 바인더는 책표지: 네이비 바탕에 아이보리 글자 */
+.binder {
+  --color-text-primary: #f5efe2;
+  --color-text-secondary: #b9b4a8;
+  --color-icon-primary: #f5efe2;
+  --color-icon-secondary: #b9b4a8;
+  --color-background-muted: rgb(245 239 226 / 0.14);
+  --color-neutral: rgb(245 239 226 / 0.1);
+  --color-overlay-hover: rgb(245 239 226 / 0.1);
+  --color-overlay-pressed: rgb(245 239 226 / 0.18);
+  --color-border: transparent;
+  --color-border-emphasized: rgb(245 239 226 / 0.5);
+  --focus-outline-color: #f5efe2;
+  --color-error: #ff7a70;
+  background: var(--ink);
+  color: #f5efe2;
+}
+/* 바인더에서 띄운 창: 종이 바탕이므로 글자색을 되돌린다 */
+.binder .on-paper {
+  --color-text-primary: var(--ink);
+  --color-text-secondary: #65625c;
+  --color-icon-primary: var(--ink);
+  --color-icon-secondary: #65625c;
+  --color-background-muted: #e5e3de;
+  --color-neutral: rgb(29 37 51 / 0.07);
+  --color-overlay-hover: rgb(29 37 51 / 0.06);
+  --color-overlay-pressed: rgb(29 37 51 / 0.12);
+  --color-border: var(--rule);
+  --color-border-emphasized: #cfccc5;
+  --focus-outline-color: var(--ink);
+  --color-error: #c1121f;
+  color: var(--ink);
+}
+/* 고른 문서: 바탕보다 조금 밝게만 */
+.binder .astryx-tree-list-item[data-selected='selected'] {
+  --color-text-primary: #ffffff;
+  --color-icon-primary: #ffffff;
+  --color-icon-secondary: #ffffff;
+  background-color: rgb(255 255 255 / 0.14);
+  color: #ffffff;
+}

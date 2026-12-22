@@ -1,0 +1,108 @@
+{
+  "name": "inkbread",
+  "productName": "InkBread",
+  "version": "1.0.0",
+  "description": "스크리브너의 기능을 쉬운 화면에 담은 장문 글쓰기 툴",
+  "private": true,
+  "type": "module",
+  "main": "build/electron/main.js",
+  "scripts": {
+    "build:main": "tsc -p tsconfig.node.json",
+    "build:web": "tsc -p tsconfig.json && vite build",
+    "build": "npm run build:main && npm run build:web && npm run licenses",
+    "start": "npm run build && electron .",
+    "test": "npm run build:main && node --test \"build/**/*.test.js\"",
+    "e2e": "npm run build && node --test e2e/*.e2e.mjs",
+    "dist:win": "npm run build && electron-builder --win zip --x64 --arm64 -c.directories.output=release/windows --publish never",
+    "licenses": "node scripts/licenses.mjs",
+    "dist:mac": "node scripts/dist-mac.mjs",
+    "dist:mac:unsigned": "npm run build && electron-builder --mac --arm64 --x64 -c.mac.identity=- -c.mac.notarize=false -c.mac.hardenedRuntime=false -c.directories.output=release/mac --publish never"
+  },
+  "devDependencies": {
+    "@types/markdown-it": "^14.2.0",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^4.7.0",
+    "electron": "^45.8.2",
+    "electron-builder": "26.18.0",
+    "playwright": "^1.66.1",
+    "typescript": "~5.8.3",
+    "vite": "^6.4.6"
+  },
+  "dependencies": {
+    "@astryxdesign/core": "^0.7.29",
+    "@astryxdesign/theme-neutral": "^0.7.29",
+    "@fontsource-variable/noto-sans-kr": "^5.3.2",
+    "@fontsource-variable/noto-serif-kr": "^5.3.2",
+    "@heroicons/react": "^2.2.0",
+    "@stylexjs/stylex": "^0.19.2",
+    "@tiptap/core": "^3.35.3",
+    "@tiptap/pm": "^3.35.3",
+    "@tiptap/react": "^3.35.3",
+    "@tiptap/starter-kit": "^3.35.3",
+    "dictionary-ko": "^2.0.0",
+    "electron-updater": "6.8.11",
+    "fflate": "^0.8.4",
+    "hunspell-asm": "^4.0.2",
+    "markdown-it": "^15.1.1",
+    "prosemirror-markdown": "^1.14.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "author": "Doitlab",
+  "build": {
+    "appId": "com.inkbread.app",
+    "productName": "InkBread",
+    "directories": {
+      "output": "release",
+      "buildResources": "resources"
+    },
+    "files": [
+      "build/**/*",
+      "dist/**/*",
+      "package.json",
+      "!build/**/*.test.js",
+      "!build/core/testutil.js",
+      "!build/core/*.crash-child.js",
+      "!build/**/*.map",
+      "!build/licenses.txt"
+    ],
+    "win": {
+      "target": "zip",
+      "icon": "resources/icon.png",
+      "artifactName": "InkBread-${version}-windows-${arch}.${ext}"
+    },
+    "extraResources": [
+      {
+        "from": "build/licenses.txt",
+        "to": "licenses.txt"
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.productivity",
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "icon": "resources/icon.png",
+      "artifactName": "InkBread-${version}-mac-${arch}.${ext}",
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false,
+      "entitlements": "resources/entitlements.mac.plist",
+      "entitlementsInherit": "resources/entitlements.mac.plist",
+      "notarize": true,
+      "publish": [
+        {
+          "provider": "generic",
+          "url": "https://download.doitlab.dev/inkbread/mac"
+        }
+      ]
+    },
+    "dmg": {
+      "title": "InkBread ${version}",
+      "writeUpdateInfo": false
+    }
+  },
+  "license": "MIT"
+}

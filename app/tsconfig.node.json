@@ -1,0 +1,16 @@
+{
+  // 메인 프로세스(electron/)와 저장 로직(core/)을 build/로 컴파일한다
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2023"],
+    "types": ["node"],
+    "strict": true,
+    "skipLibCheck": true,
+    "rootDir": ".",
+    "outDir": "build",
+    "sourceMap": true
+  },
+  "include": ["electron", "core"]
+}
