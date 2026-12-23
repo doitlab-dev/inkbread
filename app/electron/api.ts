@@ -11,6 +11,7 @@ import type { ReplaceResult, SearchResult } from '../core/projectSearch.js';
 import type { ProofResult } from '../core/projectProof.js';
 import type { ProofKind } from '../core/proof.js';
 import type { ExportScope } from '../core/book.js';
+import type { Lost } from '../core/importFile.js';
 import type { ExportChoice, ExportFormat, ExportType } from '../core/exportFormat.js';
 import type { CoverInfo } from '../core/stores.js';
 import type { ViewSettings } from '../core/viewSettings.js';
@@ -23,6 +24,7 @@ export type MenuCommand =
   | 'new-folder'
   | 'open-project'
   | 'open-recent'
+  | 'import'
   | 'export'
   | 'close-project'
   | 'search'
@@ -72,6 +74,14 @@ export interface ExportOptions {
   type: ExportType;
   scope: ExportScope;
   format: ExportFormat;
+}
+
+/** 가져오려고 고른 파일 */
+export interface ImportPreview {
+  name: string;
+  /** 제목마다 나누면 생길 문서들. depth는 0부터. 나눌 곳이 없으면 null */
+  parts: { title: string; depth: number }[] | null;
+  lost: Lost;
 }
 
 export interface InkBreadApi {
@@ -154,6 +164,15 @@ export interface InkBreadApi {
     importRis(session: string): Promise<Result<{ found: number; added: number; data: ProjectFile } | null>>;
     /** 이 컴퓨터의 Zotero에서 찾는다 (최근 고친 것부터 50개) */
     searchZotero(query: string): Promise<Result<Omit<Ref, 'id'>[]>>;
+  };
+  /** 워드·한글 파일 가져오기 */
+  import: {
+    /** 파일을 고르는 창을 띄워 읽는다. 원고에는 아직 넣지 않는다. 취소하면 null */
+    pick(session: string): Promise<Result<ImportPreview | null>>;
+    /** 고른 파일을 원고 끝에 넣는다. id는 처음 글 문서 */
+    run(session: string, split: boolean): Promise<Result<{ id: string; data: ProjectFile }>>;
+    /** 고른 파일을 잊는다 */
+    drop(): Promise<Result<null>>;
   };
   export: {
     setBook(session: string, patch: Partial<Omit<BookInfo, 'cover'>>): Promise<Result<ProjectFile>>;

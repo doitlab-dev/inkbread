@@ -24,6 +24,8 @@ export const BasketIcon = icon(<path d="M5 8.5h14l-1.7 12H6.7zM8 8.5l1.5-4 3 1.5
 export const NewPageIcon = icon(<path d="M18.5 11V7.5l-4-4h-9v17H12M14.5 3.5v4h4M8.5 11.5h5M17.5 14.5v6M14.5 17.5h6" />);
 /** 새 폴더 */
 export const NewBookIcon = icon(<path d="M19 11.5v-8H6.5A1.5 1.5 0 0 0 5 5v14a1.5 1.5 0 0 0 1.5 1.5H12M8.5 3.5v17M17.5 14.5v6M14.5 17.5h6" />);
+/** 파일 가져오기: 원고 안으로 들어오는 화살표 */
+export const ImportPageIcon = icon(<path d="M18.5 10V7.5l-4-4h-9v17H11M14.5 3.5v4h4M8.5 11.5h4M20.5 17H13M16 13.8L12.8 17l3.2 3.2" />);
 /** 정보: 색인 카드 */
 export const CardIcon = icon(<path d="M3.5 5.5h17v13h-17zM3.5 9.5h17M6.5 12.5h11M6.5 15.5h7" />);
 /** 스냅샷: 겹친 원고 */

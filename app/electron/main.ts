@@ -12,6 +12,7 @@ import { bookToDocx } from '../core/docx.js';
 import { bookToEpub } from '../core/epub.js';
 import { EXPORT_TYPES, normalizeFormat, type ExportType } from '../core/exportFormat.js';
 import { bookToHwpx } from '../core/hwpx.js';
+import { addImported, readManuscript, splitDocs, wholeDoc, type Imported, type NewDoc } from '../core/importFile.js';
 import { parseRis } from '../core/refImport.js';
 import { searchZotero } from './zotero.js';
 import { STORE_URLS } from '../core/stores.js';
@@ -155,6 +156,7 @@ async function closeCurrent() {
   if (!current) return void (await flushWrites());
   const c = current;
   current = null;
+  picked = null;
   c.stopWatch();
   clearInterval(c.backupTimer);
   // 이미 받은 저장·바인더 작업(잠금 대기열)을 끝낸 뒤 파일 쓰기를 마친다
@@ -467,6 +469,35 @@ handle('refs:import-ris', async (session) => {
   return { found: found.length, added: await addRefs(p, found), data: p.data };
 });
 handle('refs:zotero', (query) => searchZotero(str(query, '찾을 말')));
+
+// ---- 가져오기 ----
+
+/** 고른 파일. 넣는 방법을 정할 때까지 여기 둔다 */
+let picked: { session: unknown; file: Imported; parts: NewDoc[] | null } | null = null;
+handle('import:pick', async (session) => {
+  projectFor(session);
+  if (!win) return null;
+  const r = await dialog.showOpenDialog(win, { title: '파일 가져오기', buttonLabel: '고르기', properties: ['openFile'], filters: [{ name: '워드·한글 문서', extensions: ['docx', 'hwpx', 'hwp', 'doc'] }] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  if ((await stat(r.filePaths[0])).size > 300 * 1024 * 1024) throw new Error('파일이 너무 큽니다');
+  const file = readManuscript(path.basename(r.filePaths[0]), new Uint8Array(await readFile(r.filePaths[0])));
+  const parts = splitDocs(file);
+  picked = { session, file, parts };
+  const flat = (docs: NewDoc[], depth: number): { title: string; depth: number }[] => docs.flatMap((d) => [{ title: d.title, depth }, ...flat(d.children, depth + 1)]);
+  return { name: file.name, parts: parts && flat(parts, 0), lost: file.lost };
+});
+handle('import:run', async (session, split) => {
+  const p = projectFor(session, true);
+  if (!picked || picked.session !== session) throw new Error('가져올 파일을 다시 고르세요');
+  const { file, parts } = picked;
+  const id = await addImported(p, split === true && parts ? [{ title: file.name, markdown: () => '', children: parts }] : [wholeDoc(file)]);
+  picked = null;
+  return { id, data: p.data };
+});
+handle('import:drop', async () => {
+  picked = null;
+  return null;
+});
 
 // ---- 내보내기 ----
 

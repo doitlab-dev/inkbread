@@ -10,7 +10,7 @@ import { Text } from '@astryxdesign/core/Text';
 import { TreeList, type TreeListItemData } from '@astryxdesign/core/TreeList';
 import { ArrowUturnLeftIcon, Cog6ToothIcon, MagnifyingGlassIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { UpdateNotice } from '../UpdateNotice';
-import { BasketIcon, BookIcon, CardIcon, RibbonIcon, ManuscriptIcon, NewBookIcon, NewPageIcon, PageIcon, ShelfIcon } from '../icons';
+import { BasketIcon, BookIcon, CardIcon, ImportPageIcon, RibbonIcon, ManuscriptIcon, NewBookIcon, NewPageIcon, PageIcon, ShelfIcon } from '../icons';
 import type { BinderNode, ProjectFile, Section } from '../../core/schema';
 import type { MoveTarget } from '../../core/binder';
 import { episodeNumbers } from '../../core/episodes';
@@ -24,6 +24,7 @@ interface Props {
   onStartRename(id: string | null): void;
   onRename(id: string, title: string): void;
   onCreate(kind: 'text' | 'folder'): void;
+  onImport(): void;
   onMove(id: string, target: MoveTarget): void;
   onTrash(id: string): void;
   onRestore(id: string): void;
@@ -190,6 +191,7 @@ export function Binder(props: Props) {
       <HStack gap={1}>
         <Button label="새 문서" isIconOnly tooltip="새 문서" icon={<Icon icon={NewPageIcon} size="sm" />} variant="ghost" size="sm" onClick={() => props.onCreate('text')} />
         <Button label="새 폴더" isIconOnly tooltip="새 폴더" icon={<Icon icon={NewBookIcon} size="sm" />} variant="ghost" size="sm" onClick={() => props.onCreate('folder')} />
+        <Button label="파일 가져오기" isIconOnly tooltip="워드·한글 파일 가져오기" icon={<Icon icon={ImportPageIcon} size="sm" />} variant="ghost" size="sm" onClick={props.onImport} />
         <Button label="찾기·바꾸기" isIconOnly tooltip="찾기·바꾸기" icon={<Icon icon={MagnifyingGlassIcon} size="sm" />} variant="ghost" size="sm" onClick={props.onSearch} />
         {selectedId &&
           (selectedSection === 'trash' ? (

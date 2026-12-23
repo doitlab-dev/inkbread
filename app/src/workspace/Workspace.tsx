@@ -13,7 +13,7 @@ import { locateText, locateToFix, type Issue, type ProofKind } from '../../core/
 import type { ReplaceResult } from '../../core/projectSearch';
 import type { ProjectFile, Target } from '../../core/schema';
 import type { DocMetaPatch, MoveTarget } from '../../core/binder';
-import type { FormatCommand, MenuCommand, OpenedProject, Result } from '../../electron/api';
+import type { FormatCommand, ImportPreview, MenuCommand, OpenedProject, Result } from '../../electron/api';
 import { Binder } from './Binder';
 import { BoardView, type ViewMode } from './BoardView';
 import { EditorPane, viewStyle, type EditorHandle } from './EditorPane';
@@ -23,6 +23,7 @@ import { ViewSettingsButton } from './ViewSettingsButton';
 import { isMac, MOD } from '../platform';
 import { DEFAULT_VIEW, normalizeView, type ViewSettings } from '../../core/viewSettings';
 import { ExportDialog } from './ExportDialog';
+import { ImportDialog } from './ImportDialog';
 import { RefsDialog } from './RefsDialog';
 import { ComparePane, type Comparing } from './ComparePane';
 import { ProofPanel } from './ProofPanel';
@@ -363,6 +364,32 @@ export function Workspace({ opened, onClosed, onReopen, onOpened }: Props) {
     }
   };
 
+  // ---- 가져오기 ----
+  const [importing, setImporting] = useState<ImportPreview | null>(null);
+  const picking = useRef(false);
+  const pickImport = async () => {
+    if (picking.current) return;
+    picking.current = true;
+    const r = await api.import.pick(session);
+    picking.current = false;
+    if (!r.ok) setError(r.error);
+    else if (r.value) setImporting(r.value);
+  };
+  const endImport = () => {
+    setImporting(null);
+    void api.import.drop();
+  };
+  const runImport = async (split: boolean) => {
+    // 다 넣은 뒤 그 글을 열므로 남은 글을 먼저 저장한다
+    const v = (await mustFlush('가져오지')) ? await apply(api.import.run(session, split), (v) => v.data) : null;
+    if (v && (await mustFlush('가져온 글을 열지'))) {
+      selectSeq.current++; // 앞서 고르던 문서가 늦게 열리지 않게
+      setSelected(v.id);
+      setMode('write');
+    }
+    endImport();
+  };
+
   const rename = async (id: string, title: string) => {
     setRenaming(null);
     await apply(api.binder.update(session, id, { title }), (d) => d);
@@ -482,6 +509,7 @@ export function Workspace({ opened, onClosed, onReopen, onOpened }: Props) {
       setFocusMode(false);
       return setMode(command);
     }
+    if (command === 'import') return pickImport();
     if (command === 'export') return setExporting(true);
     if (command === 'close-project') return close();
     if (command === 'open-project') return openOther(() => api.project.open());
@@ -500,6 +528,7 @@ export function Workspace({ opened, onClosed, onReopen, onOpened }: Props) {
     <>
       {(frozen || isReplacing) && <div className="workspace-frozen" aria-hidden />}
       {refsOpen && <RefsDialog session={session} references={data.references} onData={setData} flush={flush} onConflict={() => setProjectChanged(true)} onClose={() => setRefsOpen(false)} />}
+      {importing && <ImportDialog file={importing} isWebnovel={data.template === 'webnovel'} onRun={runImport} onClose={endImport} />}
       {exporting && (
         <ExportDialog
           session={session}
@@ -538,6 +567,7 @@ export function Workspace({ opened, onClosed, onReopen, onOpened }: Props) {
                     onStartRename={setRenaming}
                     onRename={rename}
                     onCreate={create}
+                    onImport={() => void pickImport()}
                     onMove={move}
                     onTrash={trash}
                     onRestore={restore}

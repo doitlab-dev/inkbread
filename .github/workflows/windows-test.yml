@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        files: [app export, ime menu, notes proof, script split, tc-structure tc-templates]
+        files: [app export, ime menu, notes proof, script split import, tc-structure tc-templates]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

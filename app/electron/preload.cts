@@ -59,6 +59,11 @@ const api: InkBreadApi = {
     importRis: call('refs:import-ris'),
     searchZotero: call('refs:zotero'),
   },
+  import: {
+    pick: call('import:pick'),
+    run: call('import:run'),
+    drop: call('import:drop'),
+  },
   export: {
     setBook: call('export:set-book'),
     pickCover: call('export:pick-cover'),
