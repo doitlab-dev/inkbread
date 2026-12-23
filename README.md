@@ -4,7 +4,7 @@
 
 - **내려받기와 소개:** https://doitlab.dev/products/inkbread/
 - **사용 설명서:** https://doitlab.dev/products/inkbread/manual/
-- **지원:** macOS 13 이상 (Apple 칩 · Intel). Windows용은 개발 중입니다.
+- **지원:** macOS 13 이상 (Apple 칩 · Intel), Windows 10 · 11 (x64 · ARM)
 
 설치 파일은 홈페이지에서만 배포합니다. 이 저장소에는 배포한 버전의 소스가 올라옵니다.
 
@@ -22,7 +22,7 @@
 
 ## 직접 빌드하기
 
-Node.js 22 이상과 macOS가 필요합니다.
+Node.js 22 이상이 필요합니다. 앱 만들기(`dist:mac:unsigned`)는 macOS에서만 됩니다.
 
 ```sh
 cd app
@@ -46,4 +46,4 @@ InkBread 이름과 로고는 이 라이선스에 포함되지 않습니다.
 
 ---
 
-**InkBread** is a free, open-source writing app for long manuscripts (macOS, Korean interface). Write scene by scene, rearrange on cards, and export to DOCX, HWPX, PDF and EPUB. Your files stay on your computer.
+**InkBread** is a free, open-source writing app for long manuscripts (macOS and Windows, Korean interface). Write scene by scene, rearrange on cards, and export to DOCX, HWPX, PDF and EPUB. Your files stay on your computer.
