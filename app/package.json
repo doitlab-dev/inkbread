@@ -1,7 +1,7 @@
 {
   "name": "inkbread",
   "productName": "InkBread",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "스크리브너의 기능을 쉬운 화면에 담은 장문 글쓰기 툴",
   "private": true,
   "type": "module",

@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readdir, rm, unlink, writeFile } from 'node:fs/promises
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { strToU8, zipSync } from 'fflate';
 import { makeSample } from './sample-project.mjs';
 
 const appDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -144,6 +145,17 @@ try {
   await shot('tour', { marks: ['.binder-tree', '.view-switch .astryx-segmented-control', btn('교정'), '.format-bold', '.tiptap', '.inspector-side .astryx-tab-list', '.editor-status'] });
   await shot('format', { area: '.editor-pane .astryx-toolbar', pad: 18, maxHeight: 50, marks: ['.format-bold', '.format-italic', btn('큰 제목'), btn('인용'), btn('장면 구분'), btn('문서 링크'), btn('각주'), btn('연재처용 복사'), page.locator('.editor-pane .astryx-toolbar button').last()] });
   await shot('binder', { area: '.binder', pad: 0, maxHeight: 620, marks: [btn('새 문서'), btn('새 폴더'), btn('찾기·바꾸기'), btn('휴지통으로'), page.locator('.binder-row', { hasText: '1부 겨울' })] });
+  // 가져오기: 고르기만 하고 넣지 않는다
+  const old = path.join(root, '옛 원고.docx');
+  const lines = ['프롤로그', '글', '1부 겨울', '1장 불 켜진 골목', '글', '2장 신문지에 싼 원고', '글', '2부 봄', '3장 문을 닫는 날', '글'];
+  await writeFile(old, zipSync({ 'word/document.xml': strToU8(`<w:document><w:body>${lines.map((t) => `<w:p><w:r><w:t>${t}</w:t></w:r></w:p>`).join('')}</w:body></w:document>`) }));
+  await openFolder(old);
+  await btn('파일 가져오기').click();
+  const importing = page.getByRole('dialog');
+  await importing.waitFor();
+  await shot('import', { area: importing, pad: 0, marks: [importing.getByRole('radiogroup'), importing.getByRole('listitem').first(), btn('원고 끝에 넣기')] });
+  await btn('취소').click();
+  await openFolder(dir);
   await shot('inspector', { area: '.inspector-side[style*="width"], .inspector-body', pad: 14, marks: [page.getByLabel('제목', { exact: true }), page.getByRole('textbox', { name: '시놉시스' }), page.getByRole('textbox', { name: '메모' }), page.getByRole('combobox', { name: '상태', exact: true }), page.getByRole('combobox', { name: '라벨', exact: true }), page.getByLabel('목표 분량', { exact: true })] });
   await shot('status', { area: '.editor-status', pad: 6 });
 

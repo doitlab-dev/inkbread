@@ -75,12 +75,12 @@ try {
     assert.equal(Object.keys((await readJson()).docs).length, before);
   });
 
-  await check('HWP를 고르면 저장하는 법을 알린다. 작은 창에서도 창이 잘리지 않는다', async () => {
-    await writeFile(path.join(outDir, '옛.hwp'), 'x');
-    await choose(path.join(outDir, '옛.hwp'));
+  await check('DOC를 고르면 저장하는 법을 알린다. 작은 창에서도 창이 잘리지 않는다', async () => {
+    await writeFile(path.join(outDir, '옛.doc'), 'x');
+    await choose(path.join(outDir, '옛.doc'));
     await pick();
-    await page.getByText('HWPX로 골라 저장한 뒤').waitFor();
-    await shot(page, 'hwp');
+    await page.getByText('DOCX로 저장한 뒤').waitFor();
+    await shot(page, 'doc');
     await page.setViewportSize({ width: 800, height: 560 });
     await choose(await docx('긴 것.docx', Array.from({ length: 60 }, (_, i) => p(`${i + 1}화 제목`) + p('글')).join('')));
     await pick();

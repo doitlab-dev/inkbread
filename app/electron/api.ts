@@ -11,7 +11,7 @@ import type { ReplaceResult, SearchResult } from '../core/projectSearch.js';
 import type { ProofResult } from '../core/projectProof.js';
 import type { ProofKind } from '../core/proof.js';
 import type { ExportScope } from '../core/book.js';
-import type { Lost } from '../core/importFile.js';
+import type { Lost } from '../core/importPara.js';
 import type { ExportChoice, ExportFormat, ExportType } from '../core/exportFormat.js';
 import type { CoverInfo } from '../core/stores.js';
 import type { ViewSettings } from '../core/viewSettings.js';

@@ -3,10 +3,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
+import { Icon } from '@astryxdesign/core/Icon';
 import { HStack, Layout, LayoutContent, LayoutPanel } from '@astryxdesign/core/Layout';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { ResizeHandle, useResizable } from '@astryxdesign/core/Resizable';
 import { Text } from '@astryxdesign/core/Text';
+import { ChevronDoubleRightIcon } from '@heroicons/react/24/outline';
 import { stockOf, unitCount } from '../../core/episodes';
 import { findInDoc, type FindOptions } from '../../core/findText';
 import { locateText, locateToFix, type Issue, type ProofKind } from '../../core/proof';
@@ -574,6 +576,7 @@ export function Workspace({ opened, onClosed, onReopen, onOpened }: Props) {
                     onEmptyTrash={emptyTrash}
                     onSetTemplate={(id) => void apply(api.binder.setTemplate(session, id), (d) => d)}
                     onSearch={openSearch}
+                    onCollapse={startPanel.collapse}
                     onClose={close}
                   />
                 )}
@@ -616,12 +619,15 @@ export function Workspace({ opened, onClosed, onReopen, onOpened }: Props) {
               {error && <Banner status="error" title="하지 못했습니다" description={error} isDismissable onDismiss={() => setError(null)} />}
               {!focusMode && (
                 <div className="view-switch">
-                  <SegmentedControl label="보는 방식" size="sm" value={mode} onChange={(v) => setMode(v as ViewMode)}>
-                    <SegmentedControlItem value="write" label="원고" />
-                    <SegmentedControlItem value="read" label="이어 보기" />
-                    <SegmentedControlItem value="cards" label="카드" />
-                    <SegmentedControlItem value="table" label="표" />
-                  </SegmentedControl>
+                  <HStack gap={1} vAlign="center">
+                    {startPanel.isCollapsed && <Button label="바인더 펴기" isIconOnly tooltip="바인더 펴기" icon={<Icon icon={ChevronDoubleRightIcon} size="sm" />} variant="ghost" size="sm" onClick={startPanel.expand} />}
+                    <SegmentedControl label="보는 방식" size="sm" value={mode} onChange={(v) => setMode(v as ViewMode)}>
+                      <SegmentedControlItem value="write" label="원고" />
+                      <SegmentedControlItem value="read" label="이어 보기" />
+                      <SegmentedControlItem value="cards" label="카드" />
+                      <SegmentedControlItem value="table" label="표" />
+                    </SegmentedControl>
+                  </HStack>
                   <HStack gap={1} wrap="wrap">
                     <Button label="교정" tooltip="맞춤법·표기·문장부호·반복·긴 문장 찾기" variant={proofOpen ? 'secondary' : 'ghost'} size="sm" aria-pressed={proofOpen} onClick={toggleProof} />
                     {mode === 'write' && (

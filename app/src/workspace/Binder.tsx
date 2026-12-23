@@ -8,7 +8,7 @@ import { Selector } from '@astryxdesign/core/Selector';
 import { TEMPLATES } from '../../core/templates';
 import { Text } from '@astryxdesign/core/Text';
 import { TreeList, type TreeListItemData } from '@astryxdesign/core/TreeList';
-import { ArrowUturnLeftIcon, Cog6ToothIcon, MagnifyingGlassIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { ArrowUturnLeftIcon, ChevronDoubleLeftIcon, Cog6ToothIcon, MagnifyingGlassIcon } from '@heroicons/react/24/outline';
 import { UpdateNotice } from '../UpdateNotice';
 import { BasketIcon, BookIcon, CardIcon, ImportPageIcon, RibbonIcon, ManuscriptIcon, NewBookIcon, NewPageIcon, PageIcon, ShelfIcon } from '../icons';
 import type { BinderNode, ProjectFile, Section } from '../../core/schema';
@@ -31,6 +31,8 @@ interface Props {
   onEmptyTrash(): void;
   onSetTemplate(id: string): void;
   onSearch(): void;
+  onCollapse(): void;
+  /** 프로젝트 닫기 */
   onClose(): void;
 }
 
@@ -173,7 +175,7 @@ export function Binder(props: Props) {
           placement="below"
           width={280}
           content={
-            <div className="on-paper">
+            <Stack direction="vertical" gap={3} className="on-paper">
               <Selector
                 label="템플릿"
                 description="문서는 그대로 두고 번호 매기기·대본 서식·분량 단위만 바꿉니다."
@@ -181,12 +183,13 @@ export function Binder(props: Props) {
                 options={[...TEMPLATES.map((t) => ({ value: t.id, label: t.name })), ...(TEMPLATES.some((t) => t.id === data.template) ? [] : [{ value: data.template, label: `${data.template} (모르는 템플릿)` }])]}
                 onChange={props.onSetTemplate}
               />
-            </div>
+              <Button label="프로젝트 닫기" variant="secondary" size="sm" onClick={props.onClose} />
+            </Stack>
           }
         >
           <Button label="프로젝트 설정" isIconOnly tooltip="프로젝트 설정" icon={<Icon icon={Cog6ToothIcon} size="sm" />} variant="ghost" size="sm" />
         </Popover>
-        <Button label="프로젝트 닫기" isIconOnly tooltip="프로젝트 닫기" icon={<Icon icon={XMarkIcon} size="sm" />} variant="ghost" size="sm" onClick={props.onClose} />
+        <Button label="바인더 접기" isIconOnly tooltip="바인더 접기" icon={<Icon icon={ChevronDoubleLeftIcon} size="sm" />} variant="ghost" size="sm" onClick={props.onCollapse} />
       </HStack>
       <HStack gap={1}>
         <Button label="새 문서" isIconOnly tooltip="새 문서" icon={<Icon icon={NewPageIcon} size="sm" />} variant="ghost" size="sm" onClick={() => props.onCreate('text')} />

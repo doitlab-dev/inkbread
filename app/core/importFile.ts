@@ -1,4 +1,4 @@
-// 워드(DOCX)·한글(HWPX) 파일을 원고로 읽는다. 원고 서식에 있는 것(굵게·기울임·제목·인용·장면 구분·줄바꿈·각주)만 남긴다.
+// 워드(DOCX)·한글(HWPX·HWP) 파일을 원고로 읽는다. 원고 서식에 있는 것(굵게·기울임·제목·인용·장면 구분·줄바꿈·각주)만 남긴다.
 // 못 가져오는 것(그림 등)은 세어 두었다가 화면이 알린다. 원래 파일은 읽기만 한다.
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
@@ -6,32 +6,13 @@ import { unzipSync } from 'fflate';
 import { Mark, type Node as PMNode } from '@tiptap/pm/model';
 import { atomicWrite } from './atomicWrite.js';
 import { editorSchema } from './editorSchema.js';
+import { readHwp } from './hwp.js';
+import { blank, clean, headingNumber, lineText, lineWriter, nest, noLost, noteText, QUOTE_STYLE, TOC_STYLE, type Inline, type Lost, type Para } from './importPara.js';
 import { docToMarkdown } from './markdown.js';
 import { BINDER_LOCK, DOCS_DIR, hashOf, ProjectError, saveProject, withLock, type Project } from './project.js';
 import { newDocMeta, newId, type BinderNode, type DocMeta } from './schema.js';
+import { readOle } from './ole.js';
 import { child, descendants, elements, parseXml, type XmlNode } from './xmlRead.js';
-
-type Inline = { text: string; bold: boolean; italic: boolean } | 'br' | { note: string };
-interface Para {
-  inlines: Inline[];
-  /** 제목 단계 1~. 제목이 아니면 null */
-  level: number | null;
-  quote: boolean;
-  /** 표·글상자 안의 글. 여기서는 문서를 나누지 않는다 */
-  nested?: boolean;
-}
-
-/** 가져오지 못하거나 모양이 바뀌는 것 */
-export interface Lost {
-  images: number;
-  tables: number;
-  /** 자동으로 매긴 번호·글머리표 */
-  numbering: boolean;
-  /** 차례 */
-  toc: boolean;
-  /** 워드 문서에 통째로 끼워 넣은 다른 문서 */
-  embedded: boolean;
-}
 
 export interface Imported {
   /** 확장자를 뺀 파일 이름 */
@@ -49,21 +30,33 @@ export interface NewDoc {
 
 /** 압축을 푼 XML을 모두 더한 크기. 300화 원고도 20MB 안팎이다 */
 const MAX_XML = 100 * 1024 * 1024;
-const QUOTE_STYLE = /quote|인용/i;
-/** '제목 1'·'heading 1'·'개요 1' 스타일의 번호 */
-const headingNumber = (style = '') => {
-  const n = /^(?:heading|제목|개요)\s*([1-9])$/i.exec(style)?.[1];
-  return n ? Number(n) : undefined;
-};
-const TOC_STYLE = /^(toc|차례|목차)\s*(\d|heading|제목)/i;
 
 export function readManuscript(fileName: string, data: Uint8Array): Imported {
   const ext = path.extname(fileName).toLowerCase();
   const name = path.basename(fileName, path.extname(fileName)).trim() || '가져온 글';
-  if (ext === '.hwp') throw new ProjectError('HWP 파일은 바로 읽지 못합니다. 한글에서 열어 ‘다른 이름으로 저장하기’로 파일 형식을 HWPX로 골라 저장한 뒤, 그 파일을 가져오세요.');
   if (ext === '.doc') throw new ProjectError('옛 워드 파일(.doc)은 읽지 못합니다. 워드에서 열어 ‘다른 이름으로 저장’으로 DOCX로 저장한 뒤, 그 파일을 가져오세요.');
-  // 암호를 건 워드 파일은 zip이 아니라 옛 형식의 틀에 담긴다
-  if (data[0] === 0xd0 && data[1] === 0xcf) throw new ProjectError('암호가 걸렸거나 옛 형식인 파일입니다. 암호를 풀고 DOCX나 HWPX로 다시 저장한 뒤 가져오세요.');
+  const read = data[0] === 0xd0 && data[1] === 0xcf ? readOldFrame(data, ext) : readZip(data);
+  if (read.paras.every(blank)) throw new ProjectError('이 파일에서 글을 찾지 못했습니다');
+  return { name, ...read };
+}
+
+type Read = Pick<Imported, 'paras' | 'lost'>;
+
+/** HWP. 암호를 건 워드 파일도 같은 틀에 담긴다 */
+function readOldFrame(data: Uint8Array, ext: string): Read {
+  try {
+    const files = readOle(data);
+    if (files.has('FileHeader')) return readHwp(files);
+  } catch (e) {
+    if (e instanceof ProjectError) throw e;
+    if (ext === '.hwp') throw new ProjectError('파일이 손상되어 읽지 못했습니다. 한글에서 열리면 다시 저장한 뒤 가져오세요.');
+  }
+  throw new ProjectError('암호가 걸렸거나 옛 형식인 파일입니다. 암호를 풀고 DOCX로 다시 저장한 뒤 가져오세요.');
+}
+
+function readZip(data: Uint8Array): Read {
+  // 2000년대 초까지의 한글(3.0~97)이 저장한 파일
+  if (new TextDecoder('latin1').decode(data.subarray(0, 21)) === 'HWP Document File V3.') throw new ProjectError('한글 97까지의 옛 파일이라 읽지 못합니다. 한글에서 열어 HWP나 HWPX로 다시 저장한 뒤 가져오세요.');
   let files: Record<string, Uint8Array>;
   let total = 0;
   try {
@@ -75,19 +68,16 @@ export function readManuscript(fileName: string, data: Uint8Array): Imported {
       },
     });
   } catch (e) {
-    throw e instanceof ProjectError ? e : new ProjectError('읽을 수 없는 파일입니다. 손상되었거나 DOCX·HWPX가 아닙니다.');
+    throw e instanceof ProjectError ? e : new ProjectError('읽을 수 없는 파일입니다. 손상되었거나 워드·한글 문서가 아닙니다.');
   }
   const hwpx = Object.keys(files).some((f) => /^Contents\/section\d+\.xml$/.test(f));
   if (files['META-INF/manifest.xml'] && descendants(parse(files['META-INF/manifest.xml']), 'encryption-data').length) throw new ProjectError('암호가 걸린 파일입니다. 한글에서 암호를 풀고 다시 저장한 뒤 가져오세요.');
-  let read: Pick<Imported, 'paras' | 'lost'>;
   try {
-    read = hwpx ? readHwpx(files) : readDocx(files);
+    return hwpx ? readHwpx(files) : readDocx(files);
   } catch (e) {
     // 표 안의 표가 끝없이 겹친 파일 (재귀 호출 넘침)
     throw e instanceof RangeError ? new ProjectError('파일의 구조가 너무 깊어 읽지 못했습니다') : e;
   }
-  if (read.paras.every(blank)) throw new ProjectError('이 파일에서 글을 찾지 못했습니다');
-  return { name, ...read };
 }
 
 function parse(bytes: Uint8Array): XmlNode {
@@ -99,39 +89,6 @@ function parse(bytes: Uint8Array): XmlNode {
 }
 
 const EMPTY: XmlNode = { name: '', attrs: new Map(), kids: [] };
-const nest = (out: Para[], from: number) => out.slice(from).forEach((p) => (p.nested = true));
-const noLost = (): Lost => ({ images: 0, tables: 0, numbering: false, toc: false, embedded: false });
-/** 글자 사이의 줄바꿈은 뜻이 없는 공백이다. U+FFFC는 원고에서 각주 자리를 세는 글자라 뺀다 */
-const clean = (s: string) => s.replace(/[\r\n]+/g, ' ').replace(/\ufffc/g, '');
-/** 글자도 각주도 없는 문단 */
-const blank = (p: Para) => !p.inlines.some((i) => i !== 'br' && (!('text' in i) || i.text.trim()));
-const lineText = (inlines: Inline[]) => inlines.map((i) => (i === 'br' ? ' ' : 'text' in i ? i.text : '')).join('');
-/** 각주 글: 문단은 줄바꿈으로 잇고 서식은 뺀다 */
-const noteText = (paras: Para[]) => paras.map((p) => p.inlines.map((i) => (i === 'br' ? '\n' : 'text' in i ? i.text : '')).join('')).join('\n').trim();
-
-/** 문단 하나를 적어 나간다. 표나 글상자가 끼면 글의 차례를 지키며 문단을 가른다 */
-function lineWriter(out: Para[], kind: Pick<Para, 'level' | 'quote'>) {
-  const start = () => {
-    const p: Para = { inlines: [], ...kind };
-    out.push(p);
-    return p;
-  };
-  let para: Para | null = start();
-  const split = () => {
-    if (para?.inlines.length) para = null; // 뒤에 글이 더 있을 때만 새 문단이 된다
-  };
-  return {
-    add: (i: Inline) => void (para ??= start()).inlines.push(i),
-    split,
-    /** 글자처럼 놓인 것이면 그 자리에서 문단을 가르고, 떠 있는 것이면 문장이 끊기지 않게 문단 뒤에 둔다 */
-    object(isInline: boolean, write: () => void) {
-      const from = out.length;
-      write();
-      nest(out, from);
-      if (isInline && out.length > from) para = null;
-    },
-  };
-}
 
 // ---- 워드 ----
 

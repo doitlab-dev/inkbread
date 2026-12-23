@@ -137,6 +137,17 @@ try {
 
   await check('템플릿: 웹소설로 만들면 권·회차와 설정집이 있다', async () => {
     await saved(page);
+    // 바인더를 접었다 펴도 보던 글은 그대로다
+    const text = await editor(page).textContent();
+    await page.getByRole('button', { name: '바인더 접기' }).click();
+    await page.locator('.binder').waitFor({ state: 'detached' });
+    assert.equal(await editor(page).textContent(), text);
+    await shot(page, 'collapsed');
+    await page.getByRole('button', { name: '바인더 펴기' }).click();
+    await page.locator('.binder').waitFor();
+    assert.equal(await page.getByRole('button', { name: '바인더 펴기' }).count(), 0);
+    await page.getByRole('button', { name: '프로젝트 설정' }).click();
+    await shot(page, 'project-settings');
     await page.getByRole('button', { name: '프로젝트 닫기' }).click();
     await page.getByLabel('새 프로젝트 이름').fill('E2E 웹소설');
     await page.getByRole('combobox', { name: '템플릿' }).click();

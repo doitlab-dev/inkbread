@@ -29,6 +29,7 @@ export function ImportDialog({ file: { name, parts, lost }, isWebnovel, onRun, o
     lost.images > 0 && `그림·도형·수식 ${lost.images.toLocaleString()}개는 가져오지 않습니다.`,
     lost.tables > 0 && `표 ${lost.tables.toLocaleString()}개는 칸 안의 글만 차례대로 가져옵니다.`,
     lost.numbering && '저절로 매겨진 번호와 글머리표는 빠집니다.',
+    lost.tracked && '변경 내용 추적을 쓴 HWP 파일이라 지운 글이 섞여 들어올 수 있습니다. 확인해 보세요.',
     lost.embedded && '문서 안에 끼워 넣은 다른 문서는 가져오지 않습니다. 따로 가져오세요.',
     lost.toc && '차례는 빼고 가져옵니다.',
     '굵게·기울임·제목·인용·각주는 남고, 글꼴·크기·색은 빠집니다.',

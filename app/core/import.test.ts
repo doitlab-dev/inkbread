@@ -71,7 +71,7 @@ test('워드: 변경 추적에서 지운 글은 빼고, 링크·입력 칸·글�
     `<w:sdt><w:sdtPr><w:docPartObj><w:docPartGallery w:val="Table of Contents"/></w:docPartObj></w:sdtPr><w:sdtContent>${p('1장 ... 3')}</w:sdtContent></w:sdt>`;
   const file = readManuscript('a.docx', docx(body));
   assert.equal(wholeDoc(file).markdown(), '가나다\n\n라\n\n앞뒤\n\n상자 글\n\n칸1\n\n칸2\n\n\u00a0\n\n목록\n');
-  assert.deepEqual(file.lost, { images: 1, tables: 1, numbering: true, toc: true, embedded: false });
+  assert.deepEqual(file.lost, { images: 1, tables: 1, numbering: true, toc: true, embedded: false, tracked: false });
 });
 
 test('워드 각주·미주', () => {
@@ -100,7 +100,7 @@ test('한글: 지운 글, 특수 공백, 덧말, 표와 글상자, 차례', () =
     ),
   );
   assert.equal(wholeDoc(file).markdown(), '가**나\u3000다라**\n\n漢(한)자\n\n끝\n\n칸\n\n상자\n');
-  assert.deepEqual(file.lost, { images: 1, tables: 1, numbering: false, toc: true, embedded: false });
+  assert.deepEqual(file.lost, { images: 1, tables: 1, numbering: false, toc: true, embedded: false, tracked: false });
 });
 
 test('제목 스타일이 없으면 화·장·부 줄로 나누고, 본문은 나누지 않는다', () => {
@@ -121,11 +121,11 @@ test('나눠도 글이 빠지지 않는다: 제목의 각주, 너무 긴 제목,
 
 test('읽지 못하는 파일은 까닭을 알린다', () => {
   const ole = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0]);
-  assert.throws(() => readManuscript('a.hwp', ole), /HWPX/);
-  assert.throws(() => readManuscript('a.doc', ole), /DOCX/);
+  assert.throws(() => readManuscript('a.hwp', ole), /손상/);
   assert.throws(() => readManuscript('a.docx', ole), /암호/);
+  assert.throws(() => readManuscript('a.doc', ole), /DOCX/);
   assert.throws(() => readManuscript('a.docx', strToU8('글')), /읽을 수 없는/);
-  assert.throws(() => readManuscript('a.docx', zip({ 'xl/a.xml': '<a/>' })), /아닙니다/);
+  assert.throws(() => readManuscript('a.docx', zip({ 'xl/a.xml': '<a/>' })), /DOCX나 HWPX 파일이 아닙니다/);
   assert.throws(() => readManuscript('a.docx', docx('<w:p>')), /손상/);
   assert.throws(() => readManuscript('a.docx', docx('<w:p/>')), /글을 찾지/);
   assert.throws(() => readManuscript('a.hwpx', zip({ 'META-INF/manifest.xml': '<odf:manifest><odf:file-entry><odf:encryption-data/></odf:file-entry></odf:manifest>', 'Contents/section0.xml': 'xx' })), /암호/);
