@@ -31,12 +31,16 @@ test('쓰는 도중 프로세스가 죽어도 파일은 이전 내용이나 새 
   const child = path.join(here, 'atomicWrite.crash-child.js');
   let sawOld = 0;
   let sawNew = 0;
+  // 한 번 쓰는 데 걸리는 시간은 컴퓨터마다 달라서, 재 보고 그 두 배까지 고르게 나눠 죽인다
+  const began = Date.now();
+  await atomicWrite(f, 'A'.repeat(SIZE));
+  const step = Math.max(2, ((Date.now() - began) * 2) / 25);
   for (let i = 0; i < 25; i++) {
     await writeFile(f, 'A'.repeat(SIZE));
     const p = spawn(process.execPath, [child, f, String(SIZE)], { stdio: ['ignore', 'pipe', 'inherit'] });
     // 자식이 쓰기를 시작했다고 알리면, 매번 다른 시점에 강제로 끝낸다
     await new Promise<void>((r) => p.stdout.once('data', () => r()));
-    await new Promise((r) => setTimeout(r, i * 2));
+    await new Promise((r) => setTimeout(r, i * step));
     p.kill('SIGKILL');
     await new Promise((r) => p.once('exit', r));
     const text = await readFile(f, 'utf8');
