@@ -3,14 +3,15 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { setup } from './harness.mjs';
 
+const isMac = process.platform === 'darwin';
 // 새 버전이 있다고 답하는 가짜 업데이트 서버
 let version = '9.9.9';
 let asked = 0;
 const server = createServer((req, res) => {
-  if (!req.url.startsWith('/latest-mac.yml')) return res.writeHead(404).end();
+  if (!req.url.startsWith(isMac ? '/latest-mac.yml' : '/latest.yml')) return res.writeHead(404).end();
   asked++;
-  const zip = `InkBread-${version}-mac-arm64.zip`;
-  res.end(`version: ${version}\nfiles:\n  - url: ${zip}\n    sha512: AAAA\n    size: 10\npath: ${zip}\nsha512: AAAA\nreleaseDate: '2026-12-22T00:00:00.000Z'\n`);
+  const file = `InkBread-${version}-${isMac ? 'mac-arm64.zip' : 'windows-x64.exe'}`;
+  res.end(`version: ${version}\nfiles:\n  - url: ${file}\n    sha512: AAAA\n    size: 10\npath: ${file}\nsha512: AAAA\nreleaseDate: '2026-12-22T00:00:00.000Z'\n`);
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 process.env.INKBREAD_UPDATE_URL = `http://127.0.0.1:${server.address().port}`;
@@ -37,7 +38,7 @@ try {
 
   await check('메뉴가 한국어이고, 프로젝트를 열기 전에는 쓸 수 없는 항목이 꺼져 있다', async () => {
     const labels = await app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.map((i) => i.label));
-    assert.deepEqual(labels, ['InkBread', '파일', '편집', '서식', '보기', '윈도우', '도움말']);
+    assert.deepEqual(labels, isMac ? ['InkBread', '파일', '편집', '서식', '보기', '윈도우', '도움말'] : ['파일', '편집', '서식', '보기', '창', '도움말']);
     const roles = await app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.flatMap((i) => i.submenu.items.map((s) => s.role)));
     assert.ok(!roles.includes('reload') && !roles.includes('forcereload'));
     for (const id of ['new-doc', 'export', 'bold', 'cards', 'close-project']) assert.equal(await enabled(id), false, id);

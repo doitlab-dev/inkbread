@@ -131,8 +131,8 @@ test('최근 프로젝트 목록: 최신순, 중복 없음, 10개까지, 깨진 
   await addRecent(f, { dir: '/p/5/', title: '5' }); // 끝 슬래시가 달라도 같은 프로젝트
   const list = await loadRecent(f);
   assert.equal(list.length, 10);
-  assert.equal(list[0].dir, '/p/5');
-  assert.equal(list.filter((e) => e.dir === '/p/5').length, 1);
+  assert.equal(list[0].dir, path.resolve('/p/5'));
+  assert.equal(list.filter((e) => e.dir === path.resolve('/p/5')).length, 1);
   assert.equal((await removeRecent(f, '/p/5')).length, 9);
   await writeFile(f, 'not json');
   assert.deepEqual(await loadRecent(f), []);

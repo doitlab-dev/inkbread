@@ -1,7 +1,7 @@
 // 바인더 조작: 이름 바꾸기, 문서 정보 고치기, 이동, 휴지통, 복원, 휴지통 비우기
 // 모두 메모리에서 바꾼 뒤 project.json을 저장한다. 저장에 실패하면 메모리 상태를 되돌린다.
 // 순서만 바꾸므로 본문 파일 이름(고정 ID)은 그대로다.
-import { constants, open, rm } from 'node:fs/promises';
+import { constants, lstat, open, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { atomicWrite } from './atomicWrite.js';
 import { BINDER_LOCK, DOCS_DIR, peekDoc, ProjectError, saveProject, withLock, type Project } from './project.js';
@@ -223,7 +223,10 @@ export async function readCover(project: Project): Promise<{ type: 'jpg' | 'png'
   const name = project.data.book.cover;
   if (!name) return null;
   try {
-    const fh = await open(path.join(project.dir, name), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+    const file = path.join(project.dir, name);
+    // 윈도우에는 O_NOFOLLOW가 없어 먼저 본다
+    if ((await lstat(file)).isSymbolicLink()) throw new Error('링크');
+    const fh = await open(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
     try {
       const st = await fh.stat();
       const data = st.isFile() && st.size <= MAX_COVER ? new Uint8Array(await fh.readFile()) : new Uint8Array();
