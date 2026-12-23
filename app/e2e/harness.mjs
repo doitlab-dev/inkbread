@@ -6,6 +6,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+/** 글의 맨 끝·맨 앞으로 가는 키 */
+export const DOC_END = process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End';
+export const DOC_START = process.platform === 'darwin' ? 'Meta+ArrowUp' : 'Control+Home';
+
 const appDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 /** projectName: readJson·body 등이 볼 프로젝트 이름 */

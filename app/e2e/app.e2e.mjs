@@ -34,15 +34,15 @@ try {
 
   await check('글쓰기 → 1초 뒤 자동 저장, 서식이 마크다운으로', async () => {
     await editor(page).click();
-    await page.keyboard.press('Meta+a');
+    await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.press('Backspace');
     await page.getByRole('button', { name: '큰 제목' }).click();
     await page.keyboard.insertText('1장 잉크 냄새');
     await page.keyboard.press('Enter');
     await page.keyboard.insertText('그날 아침 ');
-    await page.keyboard.press('Meta+b');
+    await page.keyboard.press('ControlOrMeta+b');
     await page.keyboard.insertText('빵집');
-    await page.keyboard.press('Meta+b');
+    await page.keyboard.press('ControlOrMeta+b');
     await page.keyboard.insertText(' 앞을 지나던 그는 닭이 앉았다가 읽었습니다.');
     await page.keyboard.press('Enter');
     await page.keyboard.press('Enter');
@@ -114,7 +114,7 @@ try {
     await page.getByRole('button', { name: '지금 글을 스냅샷으로' }).click();
     await page.getByText('초고', { exact: true }).waitFor();
     await editor(page).click();
-    await page.keyboard.press('Meta+a');
+    await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.insertText('망친 글');
     await saved(page);
     const restore = page.getByRole('button', { name: '되돌리기' }).last();
@@ -205,7 +205,7 @@ try {
     await row(page, '2장 원고 뭉치').click();
     await until(async () => (await editor(page).textContent()).includes('둘째 문단'), '2장 열림');
     await editor(page).click();
-    for (let i = 0; i < 5; i++) await page.keyboard.press('Meta+z');
+    for (let i = 0; i < 5; i++) await page.keyboard.press('ControlOrMeta+z');
     await sleep(1500);
     assert.ok((await editor(page).textContent()).includes('둘째 문단'));
     assert.ok(!(await editor(page).textContent()).includes('1장에 더한 글'));
@@ -394,7 +394,7 @@ try {
     await until(async () => (await page.getByLabel('제목', { exact: true }).inputValue()) === '긴 문서 가', '긴 문서 가 열림');
     const [beforeA, beforeB] = [await body('긴 문서 가'), await body('긴 문서 나')];
     await editor(page).click();
-    await page.keyboard.press('Meta+f');
+    await page.keyboard.press('ControlOrMeta+f');
     const query = page.getByLabel('찾을 말', { exact: true });
     assert.ok(await query.evaluate((el) => new Promise((f) => setTimeout(() => f(document.activeElement === el), 100))), '찾을 말 칸에 커서');
     await page.keyboard.insertText('번째 줄');

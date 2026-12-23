@@ -1,11 +1,11 @@
 // 한글 조합 중의 동작. Chromium의 입력기 명령(imeSetComposition)으로 조합 중인 상태를 만든다.
 // 실제 맥 입력기와 똑같지는 않으므로 TC의 '사람' 확인을 대신하지 않는다. 글자가 빠지거나 겹치는 회귀를 잡는다.
 import assert from 'node:assert/strict';
-import { setup } from './harness.mjs';
+import { DOC_END, setup } from './harness.mjs';
 import { openSeed, seed } from './seed.mjs';
 
 const { projectDir, readJson, idOf, body, sleep, until, check, launch, editor, row, saved, finish } = await setup('조합 소설');
-const ids = await seed(projectDir, [['가', ''], ['나', ''], ['인용', ''], ['링크', ''], ['각주', ''], ['지우', '열아홉 살'], ['바꾸기', ''], ['서식', ''], ['되돌리기', ''], ['메뉴', '']]);
+const ids = await seed(projectDir, [['가', ''], ['나', ''], ['인용', ''], ['링크', ''], ['각주', ''], ['지우', '열아홉 살'], ['바꾸기', ''], ['서식', ''], ['되돌리기', ''], ['메뉴', ''], ['밑줄', '']]);
 const { app, page } = await launch();
 await openSeed(app, page, projectDir);
 const cdp = await page.context().newCDPSession(page);
@@ -58,7 +58,7 @@ try {
     await open('나');
     await commit('빵집 ');
     await compose('ㅂ', '부', '불');
-    await k.press('Meta+f');
+    await k.press('ControlOrMeta+f');
     const query = page.getByLabel('찾을 말', { exact: true });
     await until(() => query.evaluate((el) => el === document.activeElement), '찾을 말 칸');
     await compose('ㅃ', '빠', '빵');
@@ -70,9 +70,9 @@ try {
 
   await check('H7 조합 중 집중 모드로 가도 글자가 남는다 / H6 조합 중 Esc는 집중 모드를 끝내지 않는다', async () => {
     await open('나');
-    await k.press('Meta+ArrowDown');
+    await k.press(DOC_END);
     await compose('ㅋ', '켜', '켠');
-    await k.press('Meta+Shift+f');
+    await k.press('ControlOrMeta+Shift+f');
     await page.locator('.editor-pane.is-focus').waitFor();
     await commit('켠');
     await compose('ㄱ', '고');
@@ -89,12 +89,12 @@ try {
   await check('H4 조합 중에 모두 바꾸기: 마지막 글자까지 남고 바뀐다', async () => {
     await open('바꾸기');
     await commit('메세지 하나, 메세지 ');
-    await k.press('Meta+f');
+    await k.press('ControlOrMeta+f');
     await page.getByLabel('찾을 말', { exact: true }).fill('메세지');
     await page.getByLabel('바꿀 말', { exact: true }).fill('메시지');
     await until(async () => (await page.getByTestId('search-summary').textContent()).includes('2곳'), '2곳');
     await editor(page).click();
-    await k.press('Meta+ArrowDown');
+    await k.press(DOC_END);
     await compose('ㄷ', '두', '둘');
     await page.getByRole('button', { name: '모두 바꾸기' }).click();
     await page.getByRole('button', { name: /한 번 더 누르면/ }).click();
@@ -148,7 +148,7 @@ try {
     await page.getByRole('button', { name: '나란히' }).click();
     await is('서식', '강\n');
     await editor(page).first().click();
-    await k.press('Meta+ArrowDown');
+    await k.press(DOC_END);
     await compose('ㅁ', '물');
     await page.getByRole('button', { name: '연재처용 복사' }).click();
     await k.press('Escape');
@@ -156,7 +156,7 @@ try {
     await page.getByRole('combobox', { name: '옆에 볼 문서' }).or(page.locator('.side-head button').first()).first().click();
     await page.getByRole('option', { name: /^지우/ }).click();
     await editor(page).first().click();
-    await k.press('Meta+ArrowDown');
+    await k.press(DOC_END);
     await compose('ㅇ', '이');
     await page.getByRole('button', { name: '자리 바꾸기' }).click();
     await until(async () => (await page.getByLabel('제목', { exact: true }).inputValue()) === '지우', '자리 바뀜');
@@ -167,7 +167,7 @@ try {
   await check('H11 조합 중 큰 제목·인용·장면 구분을 눌러도 글자가 한 번만 들어간다', async () => {
     for (const [name, md] of [['큰 제목', '# 달\n'], ['인용', '> 달\n'], ['장면 구분', null]]) {
       await open('되돌리기');
-      await k.press('Meta+a');
+      await k.press('ControlOrMeta+a');
       await k.press('Backspace');
       await tool('본문').click();
       await compose('ㄷ', '다', '달');
@@ -193,14 +193,14 @@ try {
     await is('메뉴', '밤 비**굵눈**\n');
     await menu('write');
     await editor(page).click();
-    await k.press('Meta+ArrowDown');
+    await k.press(DOC_END);
     await compose('ㄱ', '길');
     await menu('new-doc');
     await page.locator('.binder-rename').fill('새로 만든 문서');
     await k.press('Enter');
     assert.equal(((await body('메뉴')).match(/길/g) ?? []).length, 1);
     await open('메뉴');
-    await k.press('Meta+ArrowDown');
+    await k.press(DOC_END);
     const before = await text();
     await compose('ㄲ', '끝');
     await menu('undo');
@@ -247,12 +247,12 @@ try {
       ['빵*한글집', async () => { await commit('빵'); await note(); await commit('집'); await k.press('ArrowLeft'); }],
       ['빵한글*', async () => { await commit('빵'); await note(); await k.press('ArrowLeft'); }],
       ['빵/한글', async () => { await commit('빵'); await k.press('Shift+Enter'); }],
-      ['빵한글', async () => { await k.press('Meta+b'); await commit('빵'); await k.press('Meta+b'); }],
+      ['빵한글', async () => { await k.press('ControlOrMeta+b'); await commit('빵'); await k.press('ControlOrMeta+b'); }],
     ];
     await open('각주');
     for (const [want, put] of cases) {
       await editor(page).click();
-      await k.press('Meta+a');
+      await k.press('ControlOrMeta+a');
       await k.press('Backspace');
       await tool('본문').click();
       await put();
@@ -267,12 +267,12 @@ try {
 
   await check('각주를 복사하면 폭 없는 글자가 섞이지 않는다', async () => {
     await open('각주');
-    await k.press('Meta+ArrowDown');
+    await k.press(DOC_END);
     await tool('각주').click();
     await page.getByRole('dialog').getByRole('textbox').first().waitFor();
     await commit('복사할 주');
     await page.getByRole('dialog').getByRole('button', { name: '닫기', exact: true }).last().click();
-    await k.press('Meta+a');
+    await k.press('ControlOrMeta+a');
     // 사용자의 클립보드를 건드리지 않게 이벤트만 보낸다
     const html = await editor(page).evaluate((el) => {
       const e = new ClipboardEvent('copy', { clipboardData: new DataTransfer(), bubbles: true, cancelable: true });
@@ -283,9 +283,65 @@ try {
     assert.ok(!(await body('각주')).includes('\u200b'));
   });
 
+  await check('G1 맞춤법 밑줄이 그어진 말의 뒤와 가운데에서 조합해도 온전하고, 조합 중에는 밑줄을 다시 그리지 않는다', async () => {
+    const underlined = () => page.evaluate(() => [...(CSS.highlights.get('misspelled') ?? [])].map(String).join());
+    await open('밑줄');
+    await commit('이제 됬다 그리고 끝');
+    await until(async () => (await underlined()) === '됬다', '밑줄');
+    // 밑줄 그어진 말 바로 뒤
+    await k.press('Home');
+    for (let i = 0; i < 5; i++) await k.press('ArrowRight');
+    await compose('ㄱ', '고');
+    await page.evaluate(() => {
+      window.draws = 0;
+      const set = CSS.highlights.set.bind(CSS.highlights);
+      CSS.highlights.set = (...a) => (window.draws++, set(...a));
+    });
+    await sleep(1000); // 다시 그리는 간격(0.4초)을 넘겨 조합 상태로 둔다
+    assert.equal(await page.evaluate(() => window.draws), 0);
+    assert.equal(await text(), '이제 됬다고 그리고 끝');
+    await commit('고');
+    await k.press('End');
+    await until(async () => (await underlined()) === '됬다고', '뒤에 붙인 말의 밑줄');
+    // 밑줄 그어진 말 가운데
+    await k.press('Home');
+    for (let i = 0; i < 4; i++) await k.press('ArrowRight');
+    await compose('ㅇ', '었', '었');
+    await sleep(1000);
+    await commit('었');
+    await compose('ㄴ', '느', '는');
+    await commit('는');
+    await saved(page);
+    await is('밑줄', '이제 됬었는다고 그리고 끝\n');
+  });
+
+  await check('G1 밑줄을 켠 채 틀린 말을 섞어 길게 조합해도 빠지거나 겹치지 않는다', async () => {
+    await open('밑줄');
+    await k.press('ControlOrMeta+a');
+    await k.press('Backspace');
+    const words = ['메세지가', '됬다', '창문을', '열었다', '않된다', '그리고', '몇일', '동안'];
+    let want = '';
+    for (let i = 0; i < 400; i++) {
+      const w = words[i % words.length];
+      for (const c of w) {
+        await compose(c);
+        await commit(c);
+      }
+      await commit(' ');
+      want += `${w} `;
+      if (i % 40 === 39) await sleep(500); // 가끔 쉬어 밑줄이 그려지게 한다
+    }
+    const got = await text();
+    const at = [...want].findIndex((c, i) => c !== got[i]);
+    assert.ok(got === want, `${at}번째부터 다름 (길이 ${got.length}/${want.length}): ${JSON.stringify(got.slice(Math.max(0, at - 15), at + 15))} / ${JSON.stringify(want.slice(Math.max(0, at - 15), at + 15))}`);
+    assert.ok(await page.evaluate(() => CSS.highlights.get('misspelled').size > 50));
+    await saved(page);
+    await is('밑줄', `${want.trim()}&#32;\n`); // 글 끝의 띄어쓰기는 이렇게 저장된다
+  });
+
   await check('조합 중에 창을 닫아도 마지막 글자가 저장된다', async () => {
     await open('나');
-    await k.press('Meta+ArrowDown');
+    await k.press(DOC_END);
     await compose('ㄲ', '끝');
     const closed = page.waitForEvent('close');
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());

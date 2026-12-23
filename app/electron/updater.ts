@@ -1,16 +1,17 @@
-// 앱 업데이트 (맥): latest-mac.yml로 새 버전을 확인하고, 사용자가 누르면 받아서 다시 시작한다.
+// 앱 업데이트: latest-mac.yml(윈도우는 latest.yml)로 새 버전을 확인하고, 사용자가 누르면 받아서 다시 시작한다.
 // 켜자마자 한 번, 그 뒤로 4시간마다 확인한다. 앱은 확인을 기다리지 않는다.
 // INKBREAD_UPDATE_URL: 시험할 때 업데이트를 받을 다른 주소 (개발 중 실행에서도 켜진다)
 import { app, autoUpdater as squirrel, dialog, type BrowserWindow } from 'electron';
 import electronUpdater from 'electron-updater';
 import type { UpdateState } from './api.js';
 
+const isMac = process.platform === 'darwin';
 const CHECK_EVERY_MS = 4 * 60 * 60_000;
 
 /** shutdown: 남은 글을 저장하고 닫을 준비를 한다. 사용자가 돌아가기를 고르면 false */
 export function setupUpdater({ getWindow, shutdown }: { getWindow(): BrowserWindow | null; shutdown(): Promise<boolean> }) {
   const testUrl = process.env.INKBREAD_UPDATE_URL;
-  const enabled = process.platform === 'darwin' && (app.isPackaged || !!testUrl);
+  const enabled = (isMac || process.platform === 'win32') && (app.isPackaged || !!testUrl);
   let state: UpdateState = { phase: 'none', current: app.getVersion(), version: null, percent: 0, error: null };
   const set = (patch: Partial<UpdateState>) => {
     state = { ...state, ...patch };
@@ -33,8 +34,10 @@ export function setupUpdater({ getWindow, shutdown }: { getWindow(): BrowserWind
     updater.on('download-progress', (p) => state.phase === 'downloading' && set({ percent: Math.round(p.percent) }));
     // 저절로 확인하다 난 오류(인터넷 끊김 등)는 알리지 않는다
     updater.on('error', (err) => state.phase === 'downloading' && set({ phase: 'error', error: errorText(err) }));
-    // electron-updater의 update-downloaded는 서명을 확인하기 전에 온다. 맥이 확인하고 풀어 둔 뒤에야 다시 시작할 수 있다
-    squirrel.on('update-downloaded', () => set({ phase: 'ready', percent: 100 }));
+    const ready = () => set({ phase: 'ready', percent: 100 });
+    // 맥에서는 electron-updater의 update-downloaded가 서명을 확인하기 전에 온다. 맥이 확인하고 풀어 둔 뒤에야 다시 시작할 수 있다
+    if (isMac) squirrel.on('update-downloaded', ready);
+    else updater.on('update-downloaded', ready); // 윈도우는 게시자를 확인한 뒤에 온다
   }
 
   const isBusy = () => state.phase === 'downloading' || state.phase === 'ready';
@@ -55,7 +58,8 @@ export function setupUpdater({ getWindow, shutdown }: { getWindow(): BrowserWind
       app.relaunch();
       app.exit(0);
     };
-    squirrel.once('error', restart);
+    if (isMac) squirrel.once('error', restart);
+    else updater.once('error', restart);
     setTimeout(restart, 20_000);
     try {
       updater.quitAndInstall();
@@ -72,7 +76,7 @@ export function setupUpdater({ getWindow, shutdown }: { getWindow(): BrowserWind
   };
   /** 메뉴의 '업데이트 확인': 결과를 꼭 알려 준다 */
   const checkManually = async () => {
-    if (!updater) return void (await ask('이 앱에서는 업데이트를 확인하지 않습니다', '홈페이지에서 받아 설치한 맥용 앱에서만 확인합니다.'));
+    if (!updater) return void (await ask('이 앱에서는 업데이트를 확인하지 않습니다', '홈페이지에서 받아 설치한 앱에서만 확인합니다.'));
     try {
       await check();
     } catch (err) {

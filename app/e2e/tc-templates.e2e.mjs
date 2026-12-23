@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { createDoc } from '../build/core/project.js';
-import { setup } from './harness.mjs';
+import { DOC_END, setup } from './harness.mjs';
 import { openSeed, seed } from './seed.mjs';
 
 const { projectDir, readJson, body, sleep, until, check, launch, editor, row, saved, finish } = await setup('TC 웹소설');
@@ -99,7 +99,7 @@ try {
     await until(async () => (await editor(page).textContent()).length > 20_000, '긴 글');
     await until(async () => (await editor(page).getAttribute('contenteditable')) === 'true', '편집 가능');
     await editor(page).click();
-    await k.press('Meta+ArrowDown');
+    await k.press(DOC_END);
     await sleep(1500);
     const plain = await typing();
     await saved(page);
@@ -108,7 +108,7 @@ try {
     await page.getByRole('button', { name: '수정 표시', exact: true }).first().click();
     await page.getByRole('complementary', { name: '수정 표시' }).waitFor();
     await editor(page).first().click();
-    await k.press('Meta+ArrowDown');
+    await k.press(DOC_END);
     const diff = await typing();
     console.log(`   글자 하나(95%): 보통 ${p95(plain).toFixed(1)}ms, 수정 표시 ${p95(diff).toFixed(1)}ms`);
     assert.ok(p95(plain) < 50 && p95(diff) < 100, `${p95(plain)} / ${p95(diff)}`);

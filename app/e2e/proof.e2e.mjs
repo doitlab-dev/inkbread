@@ -1,6 +1,6 @@
 // 종단 테스트: 교정 도구 (다른 E2E 파일과 동시에 돌릴 수 있다)
 import assert from 'node:assert/strict';
-import { setup } from './harness.mjs';
+import { DOC_END, setup } from './harness.mjs';
 
 const { readJson, body, until, check, launch, shot, editor, row, saved, finish } = await setup('E2E 교정');
 
@@ -53,7 +53,7 @@ try {
     await summary('찾은 곳이 없습니다');
     assert.match(await body('제목 없음'), /메세지가 됐다\./);
     await editor(page).focus();
-    await page.keyboard.press('Meta+z');
+    await page.keyboard.press('ControlOrMeta+z');
     await saved(page);
     await until(async () => /됬다/.test(await body('제목 없음')), '실행 취소');
   });
@@ -94,7 +94,7 @@ try {
     await editor(page).focus();
     await page.keyboard.insertText('앞');
     await page.getByRole('button', { name: '소리 내어 읽기' }).waitFor();
-    await page.keyboard.press('Meta+z');
+    await page.keyboard.press('ControlOrMeta+z');
     await saved(page);
   });
 
@@ -105,7 +105,7 @@ try {
     await page.getByRole('button', { name: '수정 표시', exact: true }).click();
     await page.getByText('초고 → 지금 글 · 고친 문단 0').waitFor();
     await editor(page).first().click();
-    await page.keyboard.press('Meta+ArrowDown');
+    await page.keyboard.press(DOC_END);
     await page.keyboard.insertText(' 덧붙임');
     await page.locator('.diff ins', { hasText: '덧붙임' }).waitFor();
     await shot(page, 'compare');
@@ -113,7 +113,7 @@ try {
   });
   const rewrite = async (text) => {
     await editor(page).first().click();
-    await page.keyboard.press('Meta+a');
+    await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.insertText(text);
     await saved(page);
   };

@@ -49,7 +49,7 @@ try {
     await until(() => enabled('bold'), '서식 메뉴 켜짐');
     await editor(page).click();
     await page.keyboard.insertText('빵집 앞에서');
-    await page.keyboard.press('Meta+a');
+    await page.keyboard.press('ControlOrMeta+a');
     await click('bold');
     await saved(page);
     await until(async () => (await body('제목 없음')) === '**빵집 앞에서**\n', '굵게');

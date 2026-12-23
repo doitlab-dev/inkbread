@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { setup } from './harness.mjs';
+import { DOC_END, setup } from './harness.mjs';
 
 const { projectDir, readJson, idOf, body, until, check, launch, shot, editor, row, saved, finish } = await setup('E2E 링크');
 
@@ -47,7 +47,7 @@ try {
     await page.locator('.side-body').getByText('는 웃었다').waitFor();
     await until(async () => (await editor(page).first().getAttribute('contenteditable')) === 'true', '편집 가능');
     await editor(page).first().click();
-    await page.keyboard.press('Meta+ArrowDown');
+    await page.keyboard.press(DOC_END);
     await page.keyboard.insertText(' 말수가 적다.');
     await saved(page);
     assert.equal(await body('인물 지우'), '열아홉 살. 빵집 딸. 말수가 적다.\n');
@@ -60,7 +60,7 @@ try {
     // 사용자의 클립보드를 건드리지 않게 쓰기만 가로챈다
     await page.evaluate(() => (navigator.clipboard.writeText = async (t) => void (window.copied = t)));
     await editor(page).click();
-    await page.keyboard.press('Meta+ArrowDown');
+    await page.keyboard.press(DOC_END);
     await page.keyboard.press('Enter');
     await page.keyboard.insertText('둘째 문단');
     await page.getByRole('button', { name: '연재처용 복사' }).click();
@@ -93,7 +93,7 @@ try {
 
   await check('[리뷰] 문서를 바꾸는 동안(작성 기록 저장을 기다리는 동안) 친 글도 저장된다', async () => {
     await editor(page).click();
-    await page.keyboard.press('Meta+ArrowDown');
+    await page.keyboard.press(DOC_END);
     await slow('binder:add-written', 700);
     await page.keyboard.insertText(' 하나');
     await row(page, '제목 없음').click();
@@ -107,7 +107,7 @@ try {
   });
 
   await check('[리뷰] 문서를 불러오는 중에 모두 바꾸기를 눌러도 옛 글이 새 글을 덮지 않는다', async () => {
-    await page.keyboard.press('Meta+f');
+    await page.keyboard.press('ControlOrMeta+f');
     await page.getByLabel('찾을 말').fill('빵집');
     await page.getByLabel('바꿀 말').fill('책방');
     const all = page.getByRole('button', { name: /모두 바꾸기|바꿉니다|바꾸기$/ }).last();
@@ -125,7 +125,7 @@ try {
   await check('[리뷰] 카드에서 시놉시스를 치다가 집중 모드로 가도 저장된다. 휴지통 문서는 카드에서 못 고친다', async () => {
     await page.getByRole('radio', { name: '카드' }).click();
     await page.getByLabel('인물 지우 시놉시스').fill('빵집에서 자란 아이');
-    await page.keyboard.press('Meta+Shift+f');
+    await page.keyboard.press('ControlOrMeta+Shift+f');
     await until(async () => JSON.stringify(await readJson()).includes('빵집에서 자란 아이'), '시놉시스 저장');
     await page.keyboard.press('Escape');
     await openDoc('링크 회차');

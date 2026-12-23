@@ -100,7 +100,7 @@ export function setupMenu(state: MenuState, on: { command(command: MenuCommand, 
           ...(app.isPackaged ? [] : [line, { role: 'toggleDevTools', label: '개발자 도구' } satisfies MenuItemConstructorOptions]),
         ],
       },
-      { role: 'window', label: '윈도우', submenu: [{ role: 'minimize', label: '최소화' }, { role: 'zoom', label: '확대/축소' }, line, { role: 'close', label: '창 닫기' }] },
+      { role: 'window', label: isMac ? '윈도우' : '창', submenu: [{ role: 'minimize', label: '최소화' }, ...(isMac ? [{ role: 'zoom', label: '확대/축소' } satisfies MenuItemConstructorOptions] : []), line, { role: 'close', label: '창 닫기' }] },
       {
         role: 'help',
         label: '도움말',

@@ -4,7 +4,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 import { strFromU8, unzipSync } from 'fflate';
-import { setup } from './harness.mjs';
+import { DOC_END, setup } from './harness.mjs';
 
 // 가짜 Zotero: 로컬 API와 같은 모양으로 답한다
 let blocked = true;
@@ -28,7 +28,7 @@ const pick = async (scope, label, option) => {
 };
 const undo = async () => {
   await editor(page).focus();
-  await page.keyboard.press('Meta+z');
+  await page.keyboard.press('ControlOrMeta+z');
 };
 
 try {
@@ -105,7 +105,7 @@ try {
 
   await check('인용을 넣고, 인용한 출처는 지우지 못한다', async () => {
     await editor(page).focus();
-    await page.keyboard.press('Meta+ArrowDown');
+    await page.keyboard.press(DOC_END);
     await page.getByRole('button', { name: '각주', exact: true }).click();
     await dialog('각주').getByLabel('출처', { exact: true }).first().click();
     await page.getByRole('option', { name: /잉크의 역사/ }).click();

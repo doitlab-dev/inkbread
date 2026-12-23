@@ -6,6 +6,7 @@ import { Popover } from '@astryxdesign/core/Popover';
 import { Selector } from '@astryxdesign/core/Selector';
 import type { ProjectFile } from '../../core/schema';
 import { DocLinkIcon } from '../icons';
+import { MOD } from '../platform';
 import { docOptions } from './tree';
 
 /** 누른 곳이 문서 링크면 그 문서 ID. 글을 끌어서 고른 것은 누른 것이 아니다 */
@@ -40,7 +41,7 @@ export function DocLinkButton({ data, docId, isInLink, isDisabled, onLink, onUnl
       content={
         <Selector
           label="이어 둘 문서"
-          description="누르면 옆에 열리고, Cmd를 누른 채 누르면 그 문서로 갑니다."
+          description={`누르면 옆에 열리고, ${MOD} 키를 누른 채 누르면 그 문서로 갑니다.`}
           placeholder="문서 고르기"
           options={options}
           hasSearch

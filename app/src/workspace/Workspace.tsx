@@ -20,6 +20,7 @@ import { EditorPane, viewStyle, type EditorHandle } from './EditorPane';
 import { dayKey, TodayButton } from './TodayButton';
 import { Inspector } from './Inspector';
 import { ViewSettingsButton } from './ViewSettingsButton';
+import { isMac, MOD } from '../platform';
 import { DEFAULT_VIEW, normalizeView, type ViewSettings } from '../../core/viewSettings';
 import { ExportDialog } from './ExportDialog';
 import { RefsDialog } from './RefsDialog';
@@ -255,7 +256,7 @@ export function Workspace({ opened, onClosed, onReopen, onOpened }: Props) {
       // 내보내기·참고문헌·각주 창이 떠 있으면 뒤 화면을 바꾸지 않는다
       if (document.querySelector('dialog[open]')) return;
       // 맥의 Ctrl+F는 커서를 한 글자 옮기는 키라 그대로 둔다
-      if (navigator.platform.startsWith('Mac') && !e.metaKey) return;
+      if (isMac && !e.metaKey) return;
       e.preventDefault();
       if (e.shiftKey) {
         toggleFocus();
@@ -596,7 +597,7 @@ export function Workspace({ opened, onClosed, onReopen, onOpened }: Props) {
                     {mode === 'write' && (
                       <>
                         <Button label="나란히" tooltip="옆에 다른 문서를 띄워 놓고 쓰기" variant={sideOpen ? 'secondary' : 'ghost'} size="sm" aria-pressed={sideOpen} onClick={toggleSide} />
-                        <Button label="집중" tooltip="원고만 보기 (Cmd+Shift+F, 나올 때는 Esc)" variant="ghost" size="sm" onClick={() => setFocusMode(true)} />
+                        <Button label="집중" tooltip={`원고만 보기 (${MOD}+Shift+F, 나올 때는 Esc)`} variant="ghost" size="sm" onClick={() => setFocusMode(true)} />
                       </>
                     )}
                     <Button label="참고문헌" tooltip="출처 목록과 인용 양식" variant="ghost" size="sm" onClick={() => setRefsOpen(true)} />

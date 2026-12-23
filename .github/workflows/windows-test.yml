@@ -1,0 +1,40 @@
+# 실제 윈도우에서 단위 테스트와 E2E를 돌린다. 직접 켤 때만: gh workflow run windows-test.yml
+name: 윈도우 테스트
+on: workflow_dispatch
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: app
+    shell: bash
+jobs:
+  unit:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: app/package-lock.json }
+      - run: npm ci
+      - run: npm test
+  e2e:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        files: [app export, ime menu, notes proof, script split, tc-structure tc-templates]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: app/package-lock.json }
+      - run: npm ci
+      - run: npm run build
+      - run: for f in ${{ matrix.files }}; do node --test e2e/$f.e2e.mjs || failed=1; done; exit ${failed:-0}
+        env:
+          E2E_SHOTS: ${{ runner.temp }}/shots
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: shots-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/shots

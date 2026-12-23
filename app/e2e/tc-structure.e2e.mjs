@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { toggleBookmark, updateDocMeta } from '../build/core/binder.js';
-import { setup } from './harness.mjs';
+import { DOC_END, DOC_START, setup } from './harness.mjs';
 import { openSeed, seed } from './seed.mjs';
 
 const { userData, projectDir, readJson, idOf, body, sleep, until, check, launch, editor, row, saved, finish } = await setup('TC 구조');
@@ -43,7 +43,7 @@ try {
   await check('F1 인용문이 든 문서를 고쳐 저장해도 인용문이 그대로', async () => {
     await open('인용문');
     await editor(page).click();
-    await k.press('Meta+ArrowDown');
+    await k.press(DOC_END);
     await k.insertText(' 끝');
     await saved(page);
     assert.equal(await body('인용문'), '> 첫 줄\n>\n> 둘째 줄\n\n밖의 글 끝\n');
@@ -128,10 +128,10 @@ try {
   await check('L2 Cmd+클릭으로 링크 문서 열기 / L4 전체 바꾸기 뒤에도 링크가 남는다', async () => {
     await writeFile(path.join(projectDir, 'docs', `${ids['링크 글']}.md`), `[지우개](doc:${ids['가']})와 [연필](doc:${ids['다']})\n`);
     await open('링크 글');
-    await editor(page).locator('.doc-link', { hasText: '지우개' }).click({ modifiers: ['Meta'] });
+    await editor(page).locator('.doc-link', { hasText: '지우개' }).click({ modifiers: ['ControlOrMeta'] });
     await until(async () => (await page.getByLabel('제목', { exact: true }).inputValue()) === '가', '가로 감');
     await open('링크 글');
-    await k.press('Meta+f');
+    await k.press('ControlOrMeta+f');
     await page.getByLabel('찾을 말', { exact: true }).fill('지우개');
     await page.getByLabel('바꿀 말', { exact: true }).fill('고무');
     await page.getByRole('button', { name: '모두 바꾸기' }).click();
@@ -167,12 +167,12 @@ try {
     const start = Number((await today()).replaceAll(',', ''));
     await open('가');
     await editor(page).click();
-    await k.press('Meta+ArrowDown');
+    await k.press(DOC_END);
     await k.insertText('글'.repeat(100));
     for (let i = 0; i < 20; i++) await k.press('Backspace');
     await saved(page);
     await until(async () => Number(await today()) === start + 80, `80자 (${await today()})`);
-    await k.press('Meta+f');
+    await k.press('ControlOrMeta+f');
     await page.getByLabel('찾을 말', { exact: true }).fill('가의');
     await page.getByLabel('바꿀 말', { exact: true }).fill('아주 긴 말로 바꾼 가의');
     await page.getByRole('button', { name: '모두 바꾸기' }).click();
@@ -190,7 +190,7 @@ try {
   await check('S1 스냅샷 되돌리기와 전체 바꾸기를 겹쳐도 화면과 파일이 같다', async () => {
     await open('가');
     await page.getByRole('tab', { name: '스냅샷' }).click();
-    await k.press('Meta+f');
+    await k.press('ControlOrMeta+f');
     await page.getByLabel('찾을 말', { exact: true }).fill('글');
     await page.getByLabel('바꿀 말', { exact: true }).fill('말');
     await until(async () => /문서 \d/.test(await page.getByTestId('search-summary').textContent()), '찾음');
@@ -213,9 +213,9 @@ try {
   await check('C5 집중 모드에 들어갔다 나와도 커서와 글이 그대로', async () => {
     await open('나');
     await editor(page).click();
-    await k.press('Meta+ArrowUp');
+    await k.press(DOC_START);
     await k.press('ArrowRight');
-    await k.press('Meta+Shift+f');
+    await k.press('ControlOrMeta+Shift+f');
     await page.locator('.editor-pane.is-focus').waitFor();
     await sleep(250);
     await k.press('Escape');
@@ -267,7 +267,7 @@ try {
   await check('D11 project.json이 밖에서 바뀌면 멈추고, 다시 열면 본문은 남는다', async () => {
     await open('나');
     await editor(page).click();
-    await k.press('Meta+ArrowDown');
+    await k.press(DOC_END);
     await k.insertText(' 충돌 중에 쓴 글');
     const data = await readJson();
     data.docs[ids['가']].synopsis = '다른 기기에서';
@@ -299,7 +299,7 @@ try {
     ({ app, page } = await launch());
     k = page.keyboard;
     await openSeed(app, page, projectDir);
-    await k.press('Meta+f');
+    await k.press('ControlOrMeta+f');
     await page.getByLabel('찾을 말', { exact: true }).fill('의 말');
     await page.getByLabel('바꿀 말', { exact: true }).fill('의 원고');
     await page.getByRole('button', { name: '모두 바꾸기' }).click();

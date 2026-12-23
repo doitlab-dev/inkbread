@@ -37,7 +37,7 @@ try {
     assert.equal((await lines()).at(-1)[1], '민호\t');
     await k.press('Tab');
     // 새로 친 이름은 Tab을 또 눌러도 바뀌지 않는다
-    await k.press('Meta+a');
+    await k.press('ControlOrMeta+a');
     await k.press('ArrowRight');
     await k.press('Enter');
     await k.insertText('철수');
