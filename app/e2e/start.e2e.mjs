@@ -116,8 +116,9 @@ try {
     await saved(page);
     // [리뷰] 다른 입력칸에 있다가 원고를 바로 우클릭해도 된다
     await page.getByLabel('메모', { exact: true }).click();
-    await right('굵게');
-    await until(async () => (await editor(page).locator('strong').count()) === 0, '굵게 풀림');
+    // (맥은 우클릭한 낱말이 골라지고 윈도우는 커서만 옮겨지므로, 고른 글이 없어도 되는 인용으로 본다)
+    await right('인용');
+    await editor(page).locator('blockquote').waitFor();
     // 입력칸에는 서식이 없다
     await pickAt(page.getByLabel('시놉시스', { exact: true }), '없음');
     await until(async () => (await app.evaluate(() => globalThis.lastMenu)) === '잘라내기,복사,붙여넣기,서식 없이 붙여넣기,모두 선택', '입력칸 메뉴');
