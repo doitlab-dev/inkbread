@@ -1,6 +1,6 @@
 // 종단 테스트: 문서 링크·나란히 보기·연재처용 복사·템플릿 (app.e2e.mjs와 동시에 돌릴 수 있다)
 import assert from 'node:assert/strict';
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { DOC_END, setup } from './harness.mjs';
 
@@ -163,6 +163,87 @@ try {
     await page.getByRole('button', { name: '나란히' }).click();
     await page.getByText('아직 쓴 글이 없습니다').waitFor();
     await shot(page, 'webnovel');
+  });
+
+  await check('우클릭: 바인더에서 권을 더하고 이름을 바꾸고 버린다. 원고에서는 편집 메뉴가 뜬다', async () => {
+    const file = path.join(path.dirname(projectDir), 'E2E 웹소설', 'project.json');
+    const shape = async () => {
+      const d = JSON.parse(await readFile(file, 'utf8'));
+      return d.binder.body.map((n) => `${d.docs[n.id].title}:${n.children.length}`).join();
+    };
+    // 운영체제 메뉴는 테스트가 누를 수 없으므로, 뜨려는 메뉴에서 바로 고른다
+    await app.evaluate(({ Menu }) => {
+      Menu.prototype.popup = function ({ callback } = {}) {
+        globalThis.lastMenu = this.items.map((i) => i.label).filter(Boolean);
+        this.items.find((i) => i.label === globalThis.pick)?.click();
+        callback?.();
+      };
+    });
+    const pickAt = async (target, item) => {
+      await app.evaluate((_e, item) => (globalThis.pick = item), item);
+      await target.click({ button: 'right' });
+    };
+    const choose = (title, item) => pickAt(row(page, title), item);
+    const name = async (text) => {
+      await page.getByLabel('문서 이름').fill(text);
+      await page.keyboard.press('Enter');
+    };
+    await choose('1권', '아래에 새 폴더');
+    await name('2권');
+    await until(async () => (await shape()) === '1권:3,2권:0', '2권이 1권 아래에');
+    await choose('2권', '안에 새 문서');
+    await name('첫 회');
+    await until(async () => (await shape()) === '1권:3,2권:1', '2권 안에 회차');
+    await choose('2권', '이름 바꾸기');
+    await name('둘째 권');
+    await until(async () => (await shape()) === '1권:3,둘째 권:1', '이름');
+    await choose('둘째 권', '휴지통으로');
+    await until(async () => (await shape()) === '1권:3', '휴지통');
+    await pickAt(page.locator('.binder-section', { hasText: '원고' }), '새 폴더');
+    await name('3권');
+    await until(async () => (await shape()) === '1권:3,3권:0', '구역에서 더하기');
+
+    // 보이는 더하기 단추: 다음 번호의 권, 폴더 안의 새 문서
+    await page.getByRole('treeitem', { name: '4권 더하기' }).click();
+    await until(async () => (await shape()) === '1권:3,3권:0,4권:0', '다음 권');
+    await row(page, '4권').hover();
+    await page.waitForTimeout(200);
+    await shot(page, 'add');
+    await page.getByRole('button', { name: '4권 안에 새 문서' }).click();
+    await name('첫 회');
+    await until(async () => (await shape()) === '1권:3,3권:0,4권:1', '권 안에 회차');
+    // [리뷰] 접힌 폴더에 더해도 이름 칸이 보이고, 이름을 고치는 중에 우클릭해도 그 폴더의 메뉴다
+    const item = (t) => page.getByRole('treeitem').filter({ has: page.locator('.binder-row', { hasText: t }) }).last();
+    await item('4권').locator('button[aria-expanded]').first().click();
+    await until(async () => (await item('4권').getAttribute('aria-expanded')) === 'false', '접힘');
+    await row(page, '4권').hover();
+    await page.getByRole('button', { name: '4권 안에 새 문서' }).click();
+    await name('둘째 회');
+    await until(async () => (await shape()) === '1권:3,3권:0,4권:2', '접힌 권 안에 회차');
+    // [리뷰] 잇달아 눌러도 하나만 생긴다
+    await page.getByRole('treeitem', { name: '5권 더하기' }).evaluate((el) => {
+      const b = el.querySelector('button') ?? el;
+      b.click();
+      b.click();
+    });
+    await until(async () => (await shape()) === '1권:3,3권:0,4권:2,5권:0', '5권 하나');
+    await page.waitForTimeout(500);
+    assert.equal(await shape(), '1권:3,3권:0,4권:2,5권:0');
+    await choose('5권', '휴지통으로');
+    await until(async () => (await shape()) === '1권:3,3권:0,4권:2', '5권 버림');
+    await row(page, '4권').dblclick();
+    await page.getByLabel('문서 이름').waitFor();
+    await app.evaluate(() => (globalThis.pick = '휴지통으로'));
+    const input = await page.getByLabel('문서 이름').boundingBox();
+    await page.mouse.click(input.x - 12, input.y + input.height / 2, { button: 'right' });
+    await until(async () => (await shape()) === '1권:3,3권:0', '되돌림');
+    // 고르지 않고 닫으면 아무 일도 없다
+    await choose('1권', '없는 이름');
+    assert.equal(await shape(), '1권:3,3권:0');
+    await row(page, '1화').click(); // 휴지통의 글은 고칠 수 없어 메뉴가 없다
+    await until(async () => (await editor(page).getAttribute('contenteditable')) === 'true', '편집 가능');
+    await editor(page).click({ button: 'right' });
+    await until(async () => (await app.evaluate(() => globalThis.lastMenu?.join())) === '잘라내기,복사,붙여넣기,서식 없이 붙여넣기,모두 선택', '편집 메뉴');
   });
 } finally {
   await finish(app);

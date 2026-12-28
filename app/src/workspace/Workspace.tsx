@@ -15,7 +15,7 @@ import { locateText, locateToFix, type Issue, type ProofKind } from '../../core/
 import type { ReplaceResult } from '../../core/projectSearch';
 import type { ProjectFile, Target } from '../../core/schema';
 import type { DocMetaPatch, MoveTarget } from '../../core/binder';
-import type { FormatCommand, ImportPreview, MenuCommand, OpenedProject, Result } from '../../electron/api';
+import type { FormatCommand, ImportPreview, MenuCommand, NewDocWhere, OpenedProject, Result } from '../../electron/api';
 import { Binder } from './Binder';
 import { BoardView, type ViewMode } from './BoardView';
 import { EditorPane, viewStyle, type EditorHandle } from './EditorPane';
@@ -59,6 +59,7 @@ export function Workspace({ opened, onClosed, onReopen, onOpened }: Props) {
   // 인스펙터에서 아직 확정하지 않은 입력(시놉시스·메모)을 저장하는 함수
   const metaFlush = useRef<(() => Promise<boolean>) | null>(null);
   const [frozen, setFrozen] = useState(false);
+  const frozenRef = useRef(false);
   // 보기 설정 (앱 전체 하나, 원고 파일과 따로 저장)
   const [view, setView] = useState<ViewSettings>(DEFAULT_VIEW);
   // 화면에서 바꿀 때마다(미리보기 포함) 1씩. 늦게 온 응답(처음 읽기·앞선 저장)이 그사이 바꾼 값을 되돌리지 않게 한다
@@ -159,6 +160,7 @@ export function Workspace({ opened, onClosed, onReopen, onOpened }: Props) {
     editor.current?.freeze();
     // Tab으로 인스펙터 입력칸에 들어가 쓰는 것도 막는다
     window.addEventListener('keydown', stopKey, true);
+    frozenRef.current = true;
     setFrozen(true);
   }, []);
   // 프로젝트만 닫고 앱은 계속 쓸 수 있으므로 막은 자판을 푼다
@@ -353,16 +355,32 @@ export function Workspace({ opened, onClosed, onReopen, onOpened }: Props) {
   // ---- 내보내기 ----
   const [exporting, setExporting] = useState(false);
 
-  const create = async (kind: 'text' | 'folder') => {
-    if (!(await flush())) return;
-    const where = newDocPlace(data, selected);
-    const v = await apply(api.binder.create(session, kind === 'folder' ? '새 폴더' : '새 문서', kind, where), (v) => v.data);
-    // 만드는 동안 쓴 글이 있을 수 있으므로 넘어가기 전에 한 번 더 저장한다
-    if (v && (await mustFlush('새 문서를 열지'))) {
+  const creating = useRef(false); // 잇달아 누르면 같은 이름의 권이 둘 생기지 않게
+  const create = async (kind: 'text' | 'folder', where: NewDocWhere = newDocPlace(data, selected), title?: string) => {
+    if (creating.current || replacing.current || frozenRef.current) return;
+    creating.current = true;
+    try {
+      await createNow(kind, where, title);
+    } finally {
+      creating.current = false;
+    }
+  };
+  const createNow = async (kind: 'text' | 'folder', where: NewDocWhere, title?: string) => {
+    // 조합하던 글자를 확정한 다음에 저장한다
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    await new Promise((r) => setTimeout(r, 60));
+    if (!(await mustFlush('새로 만들지'))) return;
+    const v = await apply(api.binder.create(session, title ?? (kind === 'folder' ? '새 폴더' : '새 문서'), kind, where), (v) => v.data);
+    // 만드는 동안 쓴 글(조합하던 글자까지)이 있을 수 있으므로 넘어가기 전에 한 번 더 저장한다
+    if (document.activeElement?.closest('.tiptap')) {
+      (document.activeElement as HTMLElement).blur();
+      await new Promise((r) => setTimeout(r, 60));
+    }
+    if (v && (await mustFlush('새 문서를 열지')) && !replacing.current && !frozenRef.current) {
       selectSeq.current++; // 앞서 고르던 문서가 늦게 열리지 않게
-      setSelected(v.id);
+      flushSync(() => setSelected(v.id)); // 바뀌기 전에 친 글이 이전 문서와 함께 사라지지 않게 (select와 같음)
       setMode('write');
-      setRenaming(v.id);
+      if (title === undefined) setRenaming(v.id);
     }
   };
 

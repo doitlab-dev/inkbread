@@ -102,6 +102,20 @@ body {
 .binder-row.drop-inside {
   background: var(--color-background-muted);
 }
+/* 폴더 줄의 더하기: 그 줄에 마우스를 올리거나 골랐을 때만 */
+.binder-add {
+  display: flex;
+  padding: 1px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0;
+}
+.binder-add:hover { background: var(--color-overlay-hover); }
+[role='treeitem'] > div:first-child:hover .binder-add,
+[role='treeitem'][aria-selected='true'] > div:first-child .binder-add { opacity: 1; }
 .binder-rename {
   width: 100%;
   font: inherit;

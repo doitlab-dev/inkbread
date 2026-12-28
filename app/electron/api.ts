@@ -197,9 +197,11 @@ export interface InkBreadApi {
     restore(session: string, id: string, snapId: string): Promise<Result<string>>;
     remove(session: string, id: string, snapId: string): Promise<Result<null>>;
   };
-  /** 서식 메뉴를 쓸 수 있는지 메인에 알린다 */
   menu: {
+    /** 서식 메뉴를 쓸 수 있는지 메인에 알린다 */
     setFormat(enabled: boolean): Promise<Result<null>>;
+    /** 마우스 자리에 메뉴를 띄운다. null은 줄. 고른 것의 차례를 돌려주고, 안 고르면 null */
+    popup(labels: (string | null)[]): Promise<Result<number | null>>;
   };
   update: {
     state(): Promise<Result<UpdateState>>;

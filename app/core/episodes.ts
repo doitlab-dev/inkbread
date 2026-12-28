@@ -49,5 +49,16 @@ export function unitCount(data: ProjectFile): string | null {
   return [top && folders ? `${folders.toLocaleString()}${top}` : null, `${texts(data.binder.body).toLocaleString()}${doc}`].filter(Boolean).join(' · ');
 }
 
+/** 원고 맨 윗단 폴더를 부르는 이름 */
+const PARTS: Record<string, string> = { novel: '부', webnovel: '권', nonfiction: '장', poetry: '부', lecture: '차시', screenplay: '회', webtoon: '화' };
+
+/** 원고 끝에 더할 다음 폴더의 이름 ('3권'). 맨 윗단에 폴더를 두지 않는 템플릿이면 null */
+export function nextPart(data: ProjectFile): string | null {
+  if (!Object.hasOwn(PARTS, data.template)) return null;
+  const part = PARTS[data.template];
+  const numbers = data.binder.body.filter((n) => data.docs[n.id].kind === 'folder').map((n) => Number(new RegExp(`^\\s*(?:제\\s*)?(\\d+)\\s*${part}(?![가-힣])`).exec(data.docs[n.id].title)?.[1] ?? 0));
+  return `${Math.max(0, ...numbers) + 1}${part}`;
+}
+
 /** 목표 분량의 처음 단위. 소설만 원고지 매수, 나머지는 글자 수 */
 export const defaultUnit = (template: string) => (template === 'novel' || template === 'short' ? 'pages' : 'chars');

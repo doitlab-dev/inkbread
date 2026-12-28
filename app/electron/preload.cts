@@ -82,6 +82,7 @@ const api: InkBreadApi = {
   },
   menu: {
     setFormat: call('menu:set-format'),
+    popup: call('menu:popup'),
   },
   update: {
     state: call('update:state'),

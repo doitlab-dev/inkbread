@@ -1,5 +1,5 @@
 // 앱 메뉴 막대. 화면이 할 일은 명령 이름만 보내고(event:menu), 할 수 있는지는 화면이 다시 본다.
-import { app, Menu, shell, type MenuItemConstructorOptions } from 'electron';
+import { app, Menu, shell, type BrowserWindow, type MenuItemConstructorOptions } from 'electron';
 import type { RecentEntry } from '../core/recent.js';
 import type { MenuCommand } from './api.js';
 
@@ -12,6 +12,35 @@ export interface MenuState {
   /** 원고를 고치는 화면이다 (서식을 쓸 수 있다) */
   format: boolean;
   recent: RecentEntry[];
+}
+
+/** 글을 쓰는 칸이나 고른 글에서 우클릭하면 뜨는 메뉴. 바인더의 메뉴는 화면이 popupMenu로 띄운다 */
+export function setupEditMenu(win: BrowserWindow) {
+  win.webContents.on('context-menu', (_e, { isEditable, selectionText, editFlags }) => {
+    if (!isEditable && !selectionText) return;
+    const copy: MenuItemConstructorOptions = { role: 'copy', label: '복사', enabled: editFlags.canCopy };
+    Menu.buildFromTemplate(
+      isEditable
+        ? [
+            { role: 'cut', label: '잘라내기', enabled: editFlags.canCut },
+            copy,
+            { role: 'paste', label: '붙여넣기', enabled: editFlags.canPaste },
+            { role: 'pasteAndMatchStyle', label: '서식 없이 붙여넣기', enabled: editFlags.canPaste },
+            { type: 'separator' },
+            { role: 'selectAll', label: '모두 선택', enabled: editFlags.canSelectAll },
+          ]
+        : [copy],
+    ).popup({ window: win });
+  });
+}
+
+/** 화면이 준 이름들로 메뉴를 띄우고, 고른 것의 차례를 돌려준다. 고르지 않고 닫으면 null */
+export function popupMenu(win: BrowserWindow, labels: (string | null)[]): Promise<number | null> {
+  return new Promise((resolve) => {
+    // 고르면 메뉴가 다 닫힌 뒤에 답한다. 닫혔다는 알림이 누른 것보다 먼저 오기도 해서, 안 고른 것은 더 기다렸다 답한다
+    const items = labels.map((label, i): MenuItemConstructorOptions => (label === null ? { type: 'separator' } : { label: label.replaceAll('&', '&&'), click: () => setTimeout(() => resolve(i), 50) }));
+    Menu.buildFromTemplate(items).popup({ window: win, callback: () => setTimeout(() => resolve(null), 500) });
+  });
 }
 
 export function setupMenu(state: MenuState, on: { command(command: MenuCommand, arg?: string): void; checkUpdate(): void; licenses(): void }) {

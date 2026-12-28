@@ -30,7 +30,7 @@ import { flushSettings, loadSettings, removeFormat, saveFormat, updateExports, u
 import { createSnapshot, deleteSnapshot, listSnapshots, readSnapshot, restoreSnapshot } from '../core/snapshots.js';
 import { REF_TEXT, type Collection, type DocKind, type Label, type Ref, type References, type Target } from '../core/schema.js';
 import type { NewDocWhere, OpenedProject, Result } from './api.js';
-import { HOME, setupMenu } from './menu.js';
+import { HOME, popupMenu, setupEditMenu, setupMenu } from './menu.js';
 import { setupUpdater } from './updater.js';
 import { watchProject } from './watch.js';
 
@@ -81,6 +81,7 @@ function createWindow() {
   ses.setPermissionRequestHandler((wc, permission, done, details) => done(wc === win?.webContents && details.isMainFrame && ALLOWED.has(permission)));
   ses.setPermissionCheckHandler((wc, permission, _origin, details) => wc === win?.webContents && details.isMainFrame !== false && ALLOWED.has(permission));
   win.on('close', onWindowClose);
+  setupEditMenu(win);
   win.loadFile(indexHtml);
   win.on('closed', () => (win = null));
 }
@@ -250,6 +251,10 @@ handle('menu:set-format', async (enabled) => {
   canFormat = enabled === true;
   await refreshMenu();
   return null;
+});
+handle('menu:popup', async (labels) => {
+  if (!Array.isArray(labels)) throw new Error('메뉴 값이 잘못됐습니다');
+  return win && popupMenu(win, labels.map((l) => (l === null ? null : str(l, '메뉴'))));
 });
 handle('update:state', async () => updater.state());
 handle('update:download', async () => {
