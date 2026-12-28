@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { createDoc, createProject, openProject, type Project } from './project.js';
-import { addWritten, emptyTrash, locate, moveDoc, renameDoc, restoreDoc, setCollections, setNamedList, setSessionTarget, toggleBookmark, trashDoc, updateDocMeta } from './binder.js';
+import { addWritten, emptyTrash, locate, moveDoc, purgeDoc, renameDoc, restoreDoc, setCollections, setNamedList, setSessionTarget, toggleBookmark, trashDoc, updateDocMeta } from './binder.js';
 import type { BinderNode } from './schema.js';
 import { tmpDir } from './testutil.js';
 
@@ -77,6 +77,20 @@ test('휴지통 비우기: 정보·본문 파일·북마크·컬렉션 참조까
   assert.deepEqual(Object.values(q.data.docs).map((d) => d.title), ['메모']);
   assert.deepEqual(q.data.bookmarks, [memo]);
   assert.deepEqual(q.data.collections[0].docIds, [memo]);
+  assert.deepEqual(await readdir(path.join(p.dir, 'docs')), [`${memo}.md`]);
+});
+
+test('휴지통에서 하나만 아주 지운다: 아래까지 지우고, 나머지와 휴지통 밖은 그대로', async () => {
+  const { p, part, c1, c2, memo } = await setup();
+  await assert.rejects(purgeDoc(p, c1, [c1]), /휴지통에 있는/);
+  await trashDoc(p, part);
+  await trashDoc(p, memo);
+  const all = [part, c1, c2];
+  await assert.rejects(purgeDoc(p, part, [part, c1]), /다른 문서가 들어와/);
+  await assert.rejects(purgeDoc(p, part, all, () => Promise.reject(new Error('백업 실패'))), /백업 실패/);
+  assert.equal(await purgeDoc(p, part, all), 3);
+  const q = await openProject(p.dir);
+  assert.deepEqual(shape(q, q.data.binder.trash), ['메모']);
   assert.deepEqual(await readdir(path.join(p.dir, 'docs')), [`${memo}.md`]);
 });
 

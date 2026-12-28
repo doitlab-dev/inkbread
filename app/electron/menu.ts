@@ -15,10 +15,13 @@ export interface MenuState {
 }
 
 /** 글을 쓰는 칸이나 고른 글에서 우클릭하면 뜨는 메뉴. 바인더의 메뉴는 화면이 popupMenu로 띄운다 */
-export function setupEditMenu(win: BrowserWindow) {
-  win.webContents.on('context-menu', (_e, { isEditable, selectionText, editFlags }) => {
+export function setupEditMenu(win: BrowserWindow, canFormat: () => boolean, command: (command: MenuCommand) => void) {
+  win.webContents.on('context-menu', (_e, { isEditable, selectionText, editFlags, formControlType }) => {
     if (!isEditable && !selectionText) return;
     const copy: MenuItemConstructorOptions = { role: 'copy', label: '복사', enabled: editFlags.canCopy };
+    const item = (label: string, name: MenuCommand): MenuItemConstructorOptions => ({ label, click: () => command(name) });
+    // 입력칸이 아닌 글 쓰는 곳은 원고뿐이다
+    const isManuscript = isEditable && formControlType === 'none' && canFormat();
     Menu.buildFromTemplate(
       isEditable
         ? [
@@ -27,6 +30,9 @@ export function setupEditMenu(win: BrowserWindow) {
             { role: 'paste', label: '붙여넣기', enabled: editFlags.canPaste },
             { role: 'pasteAndMatchStyle', label: '서식 없이 붙여넣기', enabled: editFlags.canPaste },
             { type: 'separator' },
+            ...(isManuscript
+              ? [item('굵게', 'bold'), item('기울임', 'italic'), item('인용', 'quote'), item('각주', 'note'), item('문서 링크 걸기·빼기', 'link'), { type: 'separator' } satisfies MenuItemConstructorOptions]
+              : []),
             { role: 'selectAll', label: '모두 선택', enabled: editFlags.canSelectAll },
           ]
         : [copy],

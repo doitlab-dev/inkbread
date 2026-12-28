@@ -243,7 +243,7 @@ try {
     await row(page, '1화').click(); // 휴지통의 글은 고칠 수 없어 메뉴가 없다
     await until(async () => (await editor(page).getAttribute('contenteditable')) === 'true', '편집 가능');
     await editor(page).click({ button: 'right' });
-    await until(async () => (await app.evaluate(() => globalThis.lastMenu?.join())) === '잘라내기,복사,붙여넣기,서식 없이 붙여넣기,모두 선택', '편집 메뉴');
+    await until(async () => (await app.evaluate(() => globalThis.lastMenu?.join())) === '잘라내기,복사,붙여넣기,서식 없이 붙여넣기,굵게,기울임,인용,각주,문서 링크 걸기·빼기,모두 선택', '편집 메뉴');
   });
 } finally {
   await finish(app);

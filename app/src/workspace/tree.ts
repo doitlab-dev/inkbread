@@ -38,6 +38,9 @@ export function findLoc(data: ProjectFile, id: string): Loc | null {
   return null;
 }
 
+/** 그 문서와 아래의 모든 문서 */
+export const subtree = (node: BinderNode): string[] => [node.id, ...node.children.flatMap(subtree)];
+
 const contains = (node: BinderNode, id: string): boolean => node.id === id || node.children.some((c) => contains(c, id));
 
 export type DropPos = 'before' | 'inside' | 'after';

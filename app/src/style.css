@@ -173,6 +173,23 @@ body {
   flex-direction: column;
 }
 .editor-scroll > .empty { flex: none; }
+/* 빈 원고의 안내: 원고 첫 줄 자리에 겹쳐 두고, 누르면 그 아래의 원고가 눌린다 */
+.editor-scroll > .start-hint {
+  display: block;
+  position: absolute;
+  inset: 56px 0 auto;
+  box-sizing: border-box;
+  max-width: var(--ms-width, 914px);
+  margin: 0 auto;
+  padding: 0 32px;
+  color: var(--color-text-secondary);
+  pointer-events: none;
+  z-index: 1; /* 에디터가 position: relative라 단추를 덮는다 */
+}
+.start-hint-line { margin: 0; font-family: var(--ms-font); font-size: var(--ms-size); line-height: var(--ms-line); text-indent: var(--ms-indent); opacity: 0.7; }
+.start-guide { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; align-items: center; margin-top: 32px; font-size: 13px; word-break: keep-all; }
+.start-guide > p { grid-column: 1 / -1; margin: 0 0 4px; }
+.start-guide > button { pointer-events: auto; }
 .editor-status {
   display: flex;
   justify-content: space-between;
@@ -196,6 +213,27 @@ body {
 .astryx-banner[data-status='error'] .astryx-banner-title, .astryx-banner[data-status='error'] .astryx-banner-icon { color: var(--color-error); }
 .workspace-main > .astryx-banner-frame { padding: 8px 20px 0; }
 .editor-pane > .astryx-banner-frame { padding-bottom: 8px; }
+
+/* 방금 한 일을 되돌리는 띠: 원고 아래쪽에 잠시 뜬다 */
+.notice {
+  position: fixed;
+  left: 50%;
+  bottom: 48px;
+  transform: translateX(-50%);
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(560px, 90vw);
+  padding: 8px 8px 8px 16px;
+  border: 1px solid var(--color-border-emphasized);
+  border-radius: var(--radius-element);
+  background: var(--paper);
+  box-shadow: var(--sheet-shadow);
+  font-size: 13px;
+  color: var(--ink);
+  word-break: keep-all;
+}
 
 /* 빈 화면: 짧은 글로만 */
 .empty { margin: 0; color: var(--color-text-secondary); font-size: 13px; line-height: 1.6; word-break: keep-all; cursor: default; }

@@ -96,9 +96,11 @@ interface Props {
   statusExtra?: ReactNode;
   /** 집중 모드: 서식 도구 막대를 감춘다 */
   isFocusMode: boolean;
+  /** 원고가 비어 있는 동안 첫 줄 아래에 보일 안내 */
+  guide?: ReactNode;
 }
 
-export function EditorPane({ ref, session, data, docId, readOnly, onSnapshotsChanged, target, onSetTarget, view, isBookmarked, onToggleBookmark, onOpenLink, onManageRefs, onWritten, statusExtra, isFocusMode }: Props) {
+export function EditorPane({ ref, session, data, docId, readOnly, onSnapshotsChanged, target, onSetTarget, view, isBookmarked, onToggleBookmark, onOpenLink, onManageRefs, onWritten, statusExtra, isFocusMode, guide }: Props) {
   const [status, setStatusState] = useState<SaveStatus>('idle');
   const [message, setMessage] = useState<string | null>(null);
   const statusRef = useRef<SaveStatus>('idle');
@@ -450,6 +452,10 @@ export function EditorPane({ ref, session, data, docId, readOnly, onSnapshotsCha
   useScriptFormat(editor, isScript(data) && !!docId && findLoc(data, docId)?.section === 'body');
   useSpellUnderline(editor, view.spellcheck && !!shownId, data.words);
   const isInLink = useEditorState({ editor, selector: ({ editor }) => !!editor?.isActive('docLink') });
+  const [linkOpen, setLinkOpen] = useState(false);
+  const unlink = () => cmd()?.extendMarkRange('docLink').unsetMark('docLink').run();
+  // 한글을 조합하기 시작하면 바로 글이 생겨 사라진다. 에디터 안쪽은 건드리지 않고 위에 겹쳐 보인다
+  const isEmpty = useEditorState({ editor, selector: ({ editor }) => editor?.state.doc.childCount === 1 && editor.state.doc.firstChild!.type.name === 'paragraph' && editor.state.doc.firstChild!.content.size === 0 });
   const linkTo = (id: string) => {
     const chain = cmd();
     if (!chain || !editor) return;
@@ -462,12 +468,17 @@ export function EditorPane({ ref, session, data, docId, readOnly, onSnapshotsCha
   // 각주 고치기: 창을 연 동안 고치는 대로 원고에 넣는다. 따로 들고 있으면 앱을 닫을 때 잃는다
   const noteAt = useEditorState({ editor, selector: ({ editor }) => (!editor || notePos === null || notePos >= editor.state.doc.content.size ? null : editor.state.doc.nodeAt(notePos)) });
   const openNote = noteAt?.type.name === 'note' ? (noteAt.attrs as NoteAttrs) : null;
-  useEffect(() => setNotePos(null), [docId]);
+  // 다른 문서로 가면 각주 창과 링크 고르는 창을 닫는다
+  useEffect(() => {
+    setNotePos(null);
+    setLinkOpen(false);
+  }, [docId]);
   const addNote = () => {
     if (editor?.view.composing) {
       // 조합하던 글자를 확정한 다음에 넣는다
       editor.view.dom.blur();
-      return void setTimeout(addNote, 60);
+      const id = loaded.current;
+      return void setTimeout(() => loaded.current === id && addNote(), 60);
     }
     if (!editor || !cmd()) return;
     // 고른 글을 지우지 않고 그 뒤에 넣는다
@@ -501,8 +512,10 @@ export function EditorPane({ ref, session, data, docId, readOnly, onSnapshotsCha
     if (editor?.view.composing) {
       // 조합하던 글자를 확정한 다음에 한다
       editor.view.dom.blur();
-      return void setTimeout(() => formatRef.current(command), 60);
+      const id = loaded.current; // 그사이 다른 문서를 열었으면 하지 않는다
+      return void setTimeout(() => loaded.current === id && formatRef.current(command), 60);
     }
+    if (command === 'link') return void (editor?.isActive('docLink') ? unlink() : setLinkOpen(true));
     const c = cmd();
     if (command === 'bold') c?.toggleBold().run();
     else if (command === 'italic') c?.toggleItalic().run();
@@ -534,7 +547,7 @@ export function EditorPane({ ref, session, data, docId, readOnly, onSnapshotsCha
                 <Button label="인용" variant="ghost" size="sm" isDisabled={!editable} onClick={() => format('quote')} />
                 <Button label="장면 구분" isIconOnly width={44} tooltip="장면 구분" icon={<span aria-hidden className="format-scene">***</span>} variant="ghost" size="sm" isDisabled={!editable} onClick={() => format('scene')} />
               </div>
-              <DocLinkButton data={data} docId={docId} isInLink={!!isInLink} isDisabled={!editable} onLink={linkTo} onUnlink={() => cmd()?.extendMarkRange('docLink').unsetMark('docLink').run()} />
+              <DocLinkButton data={data} docId={docId} isInLink={!!isInLink} isDisabled={!editable} isOpen={linkOpen} onOpenChange={setLinkOpen} onLink={linkTo} onUnlink={unlink} />
               <Button label="각주" isIconOnly tooltip="각주·인용 넣기" icon={<Icon icon={NoteIcon} size="sm" />} variant="ghost" size="sm" isDisabled={!editable} onMouseDown={(e) => e.preventDefault()} onClick={addNote} />
               <CopyButton references={data.references} getDoc={() => editor?.state.doc ?? null} isDisabled={!shownId} />
               <SpeakButton editor={editor} docId={shownId} isDisabled={!shownId} />
@@ -591,6 +604,12 @@ export function EditorPane({ ref, session, data, docId, readOnly, onSnapshotsCha
       >
         {docId && (
           <button type="button" className="bookmark" aria-label="책갈피" aria-pressed={isBookmarked} title={isBookmarked ? '책갈피 빼기' : '책갈피 꽂기'} onClick={onToggleBookmark} />
+        )}
+        {isEmpty && editable && shownId === docId && (
+          <div className="start-hint">
+            <p className="start-hint-line">여기에 쓰세요. 저절로 저장됩니다.</p>
+            {!isFocusMode && guide}
+          </div>
         )}
         {docId ? <EditorContent editor={editor} /> : <p className="empty is-center">바인더에서 문서를 고르세요.</p>}
       </div>

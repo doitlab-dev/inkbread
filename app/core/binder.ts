@@ -125,6 +125,13 @@ export function setTemplate(project: Project, id: string): Promise<void> {
   return mutate(project, () => switchTemplate(project.data, template));
 }
 
+/** 프로젝트 이름 바꾸기. 폴더는 다른 곳(클라우드·최근 목록)에서 가리키고 있어 그대로 둔다 */
+export function setTitle(project: Project, title: string): Promise<void> {
+  const next = title.trim();
+  if (!next) throw new ProjectError('이름을 입력하세요');
+  return mutate(project, () => void (project.data.title = next));
+}
+
 /** 책 정보 일부를 바꾼다 (표지는 setCover로) */
 export function setBook(project: Project, patch: Partial<Omit<BookInfo, 'cover'>>): Promise<void> {
   return mutate(project, () => {
@@ -329,11 +336,27 @@ export function emptyTrash(project: Project, beforeDelete?: () => Promise<void>)
   });
 }
 
-async function emptyTrashNow(project: Project): Promise<number> {
+/**
+ * 휴지통의 문서 하나(와 그 아래)만 아주 지운다. 순서와 백업은 emptyTrash와 같다.
+ * confirmed는 사용자에게 보이고 확인받은 문서들: 그사이 안에 다른 원고가 들어왔으면 지우지 않는다
+ */
+export function purgeDoc(project: Project, id: string, confirmed: string[], beforeDelete?: () => Promise<void>): Promise<number> {
+  return withLock(project, BINDER_LOCK, async () => {
+    const at = mustLocate(project, id);
+    if (at.section !== 'trash') throw new ProjectError('휴지통에 있는 문서가 아닙니다');
+    if (subtreeIds(at.node).some((d) => !confirmed.includes(d))) throw new ProjectError('그사이 이 폴더에 다른 문서가 들어와 지우지 않았습니다. 확인하고 다시 지우세요.');
+    await beforeDelete?.();
+    return emptyTrashNow(project, id);
+  });
+}
+
+/** only를 주면 그 문서만 */
+async function emptyTrashNow(project: Project, only?: string): Promise<number> {
   const ids = await mutateNow(project, () => {
-    const ids = project.data.binder.trash.flatMap((n) => subtreeIds(n));
+    const { trash } = project.data.binder;
+    const at = only === undefined ? null : mustLocate(project, only);
+    const ids = (at ? at.siblings.splice(at.index, 1) : trash.splice(0)).flatMap((n) => subtreeIds(n));
     const gone = new Set(ids);
-    project.data.binder.trash = [];
     for (const id of ids) delete project.data.docs[id];
     project.data.bookmarks = project.data.bookmarks.filter((b) => !gone.has(b));
     for (const c of project.data.collections) c.docIds = c.docIds.filter((d) => !gone.has(d));

@@ -8,12 +8,12 @@ import { HStack, Layout, LayoutContent, LayoutPanel } from '@astryxdesign/core/L
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { ResizeHandle, useResizable } from '@astryxdesign/core/Resizable';
 import { Text } from '@astryxdesign/core/Text';
-import { ChevronDoubleRightIcon } from '@heroicons/react/24/outline';
+import { ChevronDoubleRightIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { stockOf, unitCount } from '../../core/episodes';
 import { findInDoc, type FindOptions } from '../../core/findText';
 import { locateText, locateToFix, type Issue, type ProofKind } from '../../core/proof';
 import type { ReplaceResult } from '../../core/projectSearch';
-import type { ProjectFile, Target } from '../../core/schema';
+import type { BinderNode, ProjectFile, Target } from '../../core/schema';
 import type { DocMetaPatch, MoveTarget } from '../../core/binder';
 import type { FormatCommand, ImportPreview, MenuCommand, NewDocWhere, OpenedProject, Result } from '../../electron/api';
 import { Binder } from './Binder';
@@ -32,11 +32,11 @@ import { ProofPanel } from './ProofPanel';
 import { SidePane } from './SidePane';
 import { SearchPanel } from './SearchPanel';
 import { commitTargetDraft, sameTarget } from './TargetField';
-import { findLoc, firstDoc, newDocPlace } from './tree';
+import { findLoc, firstDoc, newDocPlace, subtree, type Loc } from './tree';
 
 const api = window.inkbread;
 const stopKey = (e: KeyboardEvent) => e.preventDefault();
-const FORMATS: FormatCommand[] = ['bold', 'italic', 'h1', 'h2', 'body', 'quote', 'scene', 'note', 'undo', 'redo'];
+const FORMATS: FormatCommand[] = ['bold', 'italic', 'h1', 'h2', 'body', 'quote', 'scene', 'note', 'link', 'undo', 'redo'];
 
 interface Props {
   opened: OpenedProject;
@@ -49,7 +49,10 @@ interface Props {
 export function Workspace({ opened, onClosed, onReopen, onOpened }: Props) {
   const { session } = opened;
   const [data, setData] = useState<ProjectFile>(opened.data);
-  const [selected, setSelected] = useState<string | null>(() => firstDoc(opened.data));
+  const [selected, setSelected] = useState<string | null>(() => {
+    const last = opened.place.doc && findLoc(opened.data, opened.place.doc);
+    return last && last.section !== 'trash' ? opened.place.doc : firstDoc(opened.data);
+  });
   const [renaming, setRenaming] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [discard, setDiscard] = useState(false);
@@ -86,6 +89,19 @@ export function Workspace({ opened, onClosed, onReopen, onOpened }: Props) {
   };
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
+  // 다시 열 때 이어 가게 보던 문서와 접은 폴더를 기억한다. 못 저장해도 쓰는 데는 지장이 없어 알리지 않는다
+  const [collapsed] = useState(() => new Set(opened.place.collapsed));
+  const placeSaved = useRef<Promise<unknown>>(Promise.resolve());
+  const savePlace = () => void (placeSaved.current = api.project.savePlace(session, { doc: selectedRef.current, collapsed: [...collapsed].filter((id) => dataRef.current.docs[id] || id in dataRef.current.binder) }));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(savePlace, [selected]);
+  // 방금 한 일을 알리고 되돌리거나 확인받는 띠. 잠시 뒤 사라진다
+  const [notice, setNotice] = useState<{ text: string; action: string; run(): void } | null>(null);
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), 8000);
+    return () => clearTimeout(t);
+  }, [notice]);
 
   const startPanel = useResizable({ defaultSize: 260, minSize: 180, maxSize: 420, collapsible: true, collapsedSize: 50 });
   const endPanel = useResizable({ defaultSize: 300, minSize: 220, maxSize: 480, collapsible: true, collapsedSize: 50 });
@@ -102,6 +118,19 @@ export function Workspace({ opened, onClosed, onReopen, onOpened }: Props) {
     setTarget(t);
     void saveTarget();
   };
+
+  // 프로젝트 이름도 저장에 실패하면 flush 때 다시 저장한다. 잇달아 바꿔도 마지막 이름이 남게 한 번에 하나씩
+  const titleRef = useRef(opened.data.title);
+  const savedTitle = useRef(opened.data.title);
+  const titleQueue = useRef<Promise<boolean>>(Promise.resolve(true));
+  const saveTitle = () =>
+    (titleQueue.current = titleQueue.current.then(async () => {
+      const next = titleRef.current;
+      if (next === savedTitle.current) return true;
+      if (!(await apply(api.binder.setTitle(session, next), (d) => d))) return false;
+      savedTitle.current = next;
+      return true;
+    }));
 
   // 작성 기록: 저장할 때마다 project.json까지 쓰지 않게 모았다가 1분마다, 그리고 남은 글을 저장할 때 같이 쓴다
   const written = useRef<Record<string, number>>({});
@@ -144,15 +173,17 @@ export function Workspace({ opened, onClosed, onReopen, onOpened }: Props) {
   const flush = useCallback(async () => {
     commitTargetDraft();
     const targetSaved = await saveTarget();
+    const titleSaved = await saveTitle();
     const metaSaved = metaFlush.current ? await metaFlush.current() : true;
     const bookSaved = exportFlush.current ? await exportFlush.current() : true;
     let boardSaved = true;
     for (const [id, patch] of [...boardPending.current]) if (dataRef.current.docs[id] && !(await updateFromBoard(id, patch))) boardSaved = false;
     await editor.current?.flush();
     await saveWritten();
+    await placeSaved.current;
     // 본문은 맨 마지막에 한 번 더: 위에서 기다리는 동안 친 글을 두고 문서를 바꾸거나 닫지 않게
     const bodySaved = (await editor.current?.flush()) ?? true;
-    return targetSaved && metaSaved && bookSaved && bodySaved && boardSaved;
+    return targetSaved && titleSaved && metaSaved && bookSaved && bodySaved && boardSaved;
   }, []);
   /** 닫기 직전: 다 저장한 뒤로는 입력을 막는다 (닫히기 전까지 친 글은 저장할 곳이 없다) */
   const freeze = useCallback(() => {
@@ -414,25 +445,84 @@ export function Workspace({ opened, onClosed, onReopen, onOpened }: Props) {
     setRenaming(null);
     await apply(api.binder.update(session, id, { title }), (d) => d);
   };
+  /** 이름을 적을 수 있게 바인더를 보인다 */
+  const showBinder = () => {
+    setSearchKey(0);
+    setProofOpen(false);
+    if (startPanel.isCollapsed) startPanel.expand();
+  };
+  const addAndName = (kind: 'text' | 'folder', where?: NewDocWhere) => {
+    showBinder();
+    void create(kind, where);
+  };
   const update = async (id: string, patch: DocMetaPatch) => (await apply(api.binder.update(session, id, patch), (d) => d)) !== null;
   // 옮기기·휴지통은 열린 문서를 읽기 전용으로 바꿀 수 있으므로 남은 글을 먼저 저장한다
   const move = async (id: string, target: MoveTarget) => {
+    const to = 'section' in target ? target.section : findLoc(dataRef.current, target.parentId)?.section;
+    if (to === 'trash' && findLoc(dataRef.current, id)?.section !== 'trash') return void (await trash(id, target));
     if (!(await mustFlush('옮기지'))) return;
     await apply(api.binder.move(session, id, target), (d) => d);
   };
-  const trash = async (id: string) => {
-    if (!(await mustFlush('휴지통으로 옮기지'))) return;
-    await apply(api.binder.trash(session, id), (d) => d);
+  const trash = async (id: string, target: MoveTarget = { section: 'trash' }) => {
+    if (!(await mustFlush('휴지통으로 옮기지'))) return null;
+    const from = findLoc(dataRef.current, id);
+    const after = await apply(api.binder.move(session, id, target), (d) => d);
+    if (after && from) setNotice({ text: `‘${after.docs[id].title}’ 휴지통으로 옮겼습니다.`, action: '되돌리기', run: () => void untrash(id, from) });
+    return after;
   };
-  const restore = (id: string) => apply(api.binder.restore(session, id), (d) => d);
-  const emptyTrash = async () => {
-    const d = await apply(api.binder.emptyTrash(session), (d) => d);
-    // 비우는 동안 다른 문서로 옮겼을 수 있으므로 끝난 시점에 보고 있는 문서로 판단한다
+  /** 버리기 전의 자리로. 그 폴더도 버렸으면 원고 끝으로 */
+  const untrash = async (id: string, from: Loc) => {
+    if (findLoc(dataRef.current, id)?.section !== 'trash') return;
+    if (from.parentId && (findLoc(dataRef.current, from.parentId)?.section ?? 'trash') === 'trash') return void (await restore(id));
+    // 그사이 순서가 바뀌었을 수 있으므로 옆에 있던 문서를 찾아 그 옆에 둔다
+    const beside = (n: BinderNode | undefined, add: number) => {
+      const at = n && findLoc(dataRef.current, n.id);
+      return at && at.section === from.section && at.parentId === from.parentId ? at.index + add : undefined;
+    };
+    const index = beside(from.siblings[from.index - 1], 1) ?? beside(from.siblings[from.index + 1], 0) ?? from.index;
+    await apply(api.binder.move(session, id, { ...(from.parentId ? { parentId: from.parentId } : { section: from.section }), index }), (d) => d);
+  };
+  const askPurge = (id: string) => {
+    const loc = findLoc(dataRef.current, id);
+    if (!loc) return;
+    const ids = subtree(loc.node);
+    setNotice({
+      text: `‘${dataRef.current.docs[id].title}’${ids.length > 1 ? `와 안에 든 문서 ${(ids.length - 1).toLocaleString()}개를` : ''} 아주 지울까요? 스냅샷도 같이 지웁니다.`,
+      action: '아주 지우기',
+      run: () => void apply(api.binder.purge(session, id, ids), (d) => d).then(leaveDeleted),
+    });
+  };
+  /** 보던 문서를 아주 지웠으면 첫 문서로. 지우는 동안 다른 문서로 옮겼을 수 있으므로 끝난 시점에 본다 */
+  const leaveDeleted = (d: ProjectFile | null) => {
     const now = selectedRef.current;
     if (d && now && !d.docs[now]) {
       selectSeq.current++;
       setSelected(firstDoc(d));
     }
+  };
+  /** 보던 카드를 버리면 휴지통 대신 그 옆의 카드를 이어 보인다 */
+  const trashFromBoard = async (id: string) => {
+    const loc = findLoc(dataRef.current, id);
+    const after = await trash(id);
+    const rest = loc ? [...loc.siblings.slice(loc.index + 1), ...loc.siblings.slice(0, loc.index).reverse()] : [];
+    // 아래가 있는 폴더를 고르면 보는 범위가 그 폴더 안으로 바뀐다
+    const next = rest.find((n) => !n.children.length)?.id ?? loc?.parentId ?? rest[0]?.id;
+    const now = selectedRef.current;
+    // 하나뿐인 문서를 버렸으면 원고의 첫 문서로
+    const to = next ?? (after && firstDoc(after));
+    if (after && to && now && findLoc(after, now)?.section === 'trash') await select(to);
+  };
+  // 저장 응답이 오기 전에 이어서 빼도 앞의 변경이 남게 최신 목록을 든다
+  const collections = useRef(data.collections);
+  useEffect(() => void (collections.current = data.collections), [data.collections]);
+  const leaveCollection = (collectionId: string, id: string) => {
+    collections.current = collections.current.map((c) => (c.id === collectionId ? { ...c, docIds: c.docIds.filter((d) => d !== id) } : c));
+    void apply(api.binder.setCollections(session, collections.current), (d) => d);
+  };
+  const restore = (id: string) => apply(api.binder.restore(session, id), (d) => d);
+  const emptyTrash = async () => {
+    setNotice(null);
+    leaveDeleted(await apply(api.binder.emptyTrash(session), (d) => d));
   };
 
   const close = async () => {
@@ -495,6 +585,7 @@ export function Workspace({ opened, onClosed, onReopen, onOpened }: Props) {
       if (at?.matches('input, textarea')) return;
       // 바인더 등에 있을 때 실행 취소를 눌러 보고 있지 않던 원고가 바뀌지 않게
       if ((command === 'undo' || command === 'redo') && at !== document.body && !at?.closest('.tiptap')) return;
+      if (command === 'link') setFocusMode(false); // 문서를 고르는 창이 도구줄에 뜬다
       if (canFormat) editor.current?.format(command as FormatCommand);
       return;
     }
@@ -520,9 +611,7 @@ export function Workspace({ opened, onClosed, onReopen, onOpened }: Props) {
     if (command === 'new-doc' || command === 'new-folder') {
       // 이름을 바로 적을 수 있게 바인더를 보인다
       setFocusMode(false);
-      setSearchKey(0);
-      setProofOpen(false);
-      if (startPanel.isCollapsed) startPanel.expand();
+      showBinder();
       return create(command === 'new-doc' ? 'text' : 'folder');
     }
     if (command === 'write' || command === 'read' || command === 'cards' || command === 'table') {
@@ -546,6 +635,21 @@ export function Workspace({ opened, onClosed, onReopen, onOpened }: Props) {
 
   return (
     <>
+      {notice && (
+        <div className="notice" role="status">
+          <span>{notice.text}</span>
+          <Button
+            label={notice.action}
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              setNotice(null);
+              notice.run();
+            }}
+          />
+          <Button label="알림 닫기" isIconOnly icon={<Icon icon={XMarkIcon} size="sm" />} variant="ghost" size="sm" onClick={() => setNotice(null)} />
+        </div>
+      )}
       {(frozen || isReplacing) && <div className="workspace-frozen" aria-hidden />}
       {refsOpen && <RefsDialog session={session} references={data.references} onData={setData} flush={flush} onConflict={() => setProjectChanged(true)} onClose={() => setRefsOpen(false)} />}
       {importing && <ImportDialog file={importing} isWebnovel={data.template === 'webnovel'} onRun={runImport} onClose={endImport} />}
@@ -589,10 +693,20 @@ export function Workspace({ opened, onClosed, onReopen, onOpened }: Props) {
                     onCreate={create}
                     onImport={() => void pickImport()}
                     onMove={move}
-                    onTrash={trash}
+                    onTrash={(id) => void trash(id)}
                     onRestore={restore}
+                    onPurge={askPurge}
+                    onToggleBookmark={(id) => void apply(api.binder.toggleBookmark(session, id), (d) => d)}
+                    onLeaveCollection={leaveCollection}
+                    collapsed={collapsed}
+                    onFold={savePlace}
+                    onReveal={() => void api.project.reveal(opened.dir).then((r) => !r.ok && setError(r.error))}
                     onEmptyTrash={emptyTrash}
                     onSetTemplate={(id) => void apply(api.binder.setTemplate(session, id), (d) => d)}
+                    onSetTitle={(title) => {
+                      titleRef.current = title;
+                      void saveTitle();
+                    }}
                     onSearch={openSearch}
                     onCollapse={startPanel.collapse}
                     onClose={close}
@@ -674,6 +788,16 @@ export function Workspace({ opened, onClosed, onReopen, onOpened }: Props) {
                   readOnly={readOnly}
                   onUpdate={updateFromBoard}
                   onMove={move}
+                  menu={{
+                    onCreate: addAndName,
+                    onStartRename: (id) => {
+                      showBinder();
+                      setRenaming(id);
+                    },
+                    onTrash: (id) => void trashFromBoard(id),
+                    onRestore: (id) => void restore(id),
+                    onPurge: askPurge,
+                  }}
                 />
               )}
               <div className="view-pane" style={mode === 'write' ? undefined : { display: 'none' }}>
@@ -709,6 +833,20 @@ export function Workspace({ opened, onClosed, onReopen, onOpened }: Props) {
                   </>
                 }
                 isFocusMode={focusMode}
+                guide={
+                  // 빈 프로젝트를 막 만들었을 때만
+                  data.template === 'blank' && Object.keys(data.docs).length === 1 ? (
+                    <div className="start-guide">
+                      <p>글이 길어지면 이렇게 정리할 수 있습니다.</p>
+                      <Button label="문서 더하기" variant="secondary" size="sm" onClick={() => addAndName('text')} />
+                      <span>장이나 장면마다 문서를 따로 두면 순서를 바꾸기 쉽습니다.</span>
+                      <Button label="폴더 더하기" variant="secondary" size="sm" onClick={() => addAndName('folder')} />
+                      <span>부나 권을 만들고, 문서를 끌어다 넣어 묶습니다.</span>
+                      <Button label="쓰던 원고 가져오기" variant="secondary" size="sm" onClick={() => void pickImport()} />
+                      <span>워드·한글 파일을 골라 장이나 회차로 나눠 넣습니다.</span>
+                    </div>
+                  ) : undefined
+                }
               />
               {(sideOpen || comparing) && !focusMode && <ResizeHandle direction="horizontal" isReversed isAlwaysVisible={false} resizable={sidePanel.props} label="옆 문서 크기 조절" />}
               {/* 수정 표시는 그 문서를 고치는 동안만 옆 문서 자리에 뜬다 */}

@@ -7,6 +7,20 @@ export interface RecentEntry {
   dir: string;
   title: string;
   openedAt: string;
+  place?: Place;
+}
+
+/** 다시 열 때 이어 갈 자리. 원고가 아니라 이 컴퓨터의 앱 설정에 둔다 */
+export interface Place {
+  /** 마지막에 보던 문서 */
+  doc: string | null;
+  /** 바인더에서 접어 둔 폴더와 구역 */
+  collapsed: string[];
+}
+
+export function normalizePlace(v: unknown): Place {
+  const p = (typeof v === 'object' && v !== null ? v : {}) as Record<string, unknown>;
+  return { doc: typeof p.doc === 'string' ? p.doc : null, collapsed: Array.isArray(p.collapsed) ? p.collapsed.filter((c) => typeof c === 'string') : [] };
 }
 
 const MAX = 10;
@@ -40,10 +54,24 @@ function serial<T>(fn: () => Promise<T>): Promise<T> {
 export function addRecent(file: string, entry: Omit<RecentEntry, 'openedAt'>, now = new Date()): Promise<RecentEntry[]> {
   return serial(async () => {
     const dir = path.resolve(entry.dir);
-    const list = (await loadRecent(file)).filter((e) => path.resolve(e.dir) !== dir);
-    const next = [{ ...entry, dir, openedAt: now.toISOString() }, ...list].slice(0, MAX);
+    const all = await loadRecent(file);
+    const list = all.filter((e) => path.resolve(e.dir) !== dir);
+    const place = all.find((e) => path.resolve(e.dir) === dir)?.place;
+    const next = [{ ...entry, ...(place && { place }), dir, openedAt: now.toISOString() }, ...list].slice(0, MAX);
     await atomicWrite(file, JSON.stringify(next, null, 2) + '\n');
     return next;
+  });
+}
+
+/** 목록에 없는 프로젝트면 아무것도 하지 않는다 */
+export function savePlace(file: string, dir: string, place: Place): Promise<void> {
+  return serial(async () => {
+    const target = path.resolve(dir);
+    const list = await loadRecent(file);
+    const entry = list.find((e) => path.resolve(e.dir) === target);
+    if (!entry) return;
+    entry.place = place;
+    await atomicWrite(file, JSON.stringify(list, null, 2) + '\n');
   });
 }
 

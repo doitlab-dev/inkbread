@@ -1,5 +1,5 @@
 // 문서 링크 걸기: 고른 글(없으면 문서 이름)에 다른 문서를 이어 둔다
-import { useMemo, useState, type MouseEvent } from 'react';
+import { useMemo, type MouseEvent } from 'react';
 import { Button } from '@astryxdesign/core/Button';
 import { Icon } from '@astryxdesign/core/Icon';
 import { Popover } from '@astryxdesign/core/Popover';
@@ -21,12 +21,14 @@ interface Props {
   docId: string | null;
   isInLink: boolean;
   isDisabled: boolean;
+  /** 문서를 고르는 창. 우클릭 메뉴에서도 연다 */
+  isOpen: boolean;
+  onOpenChange(isOpen: boolean): void;
   onLink(id: string): void;
   onUnlink(): void;
 }
 
-export function DocLinkButton({ data, docId, isInLink, isDisabled, onLink, onUnlink }: Props) {
-  const [isOpen, setIsOpen] = useState(false);
+export function DocLinkButton({ data, docId, isInLink, isDisabled, isOpen, onOpenChange, onLink, onUnlink }: Props) {
   const options = useMemo(() => (isOpen ? docOptions(data).filter((o) => o.value !== docId) : []), [isOpen, data, docId]);
   const icon = <Icon icon={DocLinkIcon} size="sm" />;
   if (isInLink) return <Button label="링크 빼기" isIconOnly tooltip="링크 빼기" icon={icon} variant="secondary" size="sm" isDisabled={isDisabled} onMouseDown={(e) => e.preventDefault()} onClick={onUnlink} />;
@@ -37,7 +39,7 @@ export function DocLinkButton({ data, docId, isInLink, isDisabled, onLink, onUnl
       width={300}
       isOpen={isOpen}
       isEnabled={!isDisabled}
-      onOpenChange={setIsOpen}
+      onOpenChange={onOpenChange}
       content={
         <Selector
           label="이어 둘 문서"
@@ -46,7 +48,7 @@ export function DocLinkButton({ data, docId, isInLink, isDisabled, onLink, onUnl
           options={options}
           hasSearch
           onChange={(id) => {
-            setIsOpen(false);
+            onOpenChange(false);
             onLink(id);
           }}
         />

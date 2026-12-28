@@ -1,12 +1,12 @@
 // InkBread 메인 프로세스: 창을 띄우고, 프로젝트 파일 읽기·쓰기를 화면 대신 맡는다.
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, shell } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { readFile, stat } from 'node:fs/promises';
+import { access, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { atomicWrite, cleanTempFiles, flushWrites } from '../core/atomicWrite.js';
 import { backupProject } from '../core/backup.js';
-import { addRefs, addWritten, emptyTrash, imageType, MAX_COVER, moveDoc, readCover, removeRef, restoreDoc, saveRef, setBook, setCiting, setCollections, setTemplate, setCover, setNamedList, setProjectTarget, setProofing, setSessionTarget, toggleBookmark, trashDoc, updateDocMeta, type DocMetaPatch, type MoveTarget } from '../core/binder.js';
+import { addRefs, addWritten, emptyTrash, purgeDoc, imageType, MAX_COVER, moveDoc, readCover, removeRef, restoreDoc, saveRef, setBook, setCiting, setCollections, setTemplate, setTitle, setCover, setNamedList, setProjectTarget, setProofing, setSessionTarget, toggleBookmark, trashDoc, updateDocMeta, type DocMetaPatch, type MoveTarget } from '../core/binder.js';
 import { collectBook, type ExportScope } from '../core/book.js';
 import { bookToDocx } from '../core/docx.js';
 import { bookToEpub } from '../core/epub.js';
@@ -18,14 +18,14 @@ import { searchZotero } from './zotero.js';
 import { STORE_URLS } from '../core/stores.js';
 import { bookToPdf } from './pdf.js';
 import { findConflictFiles } from '../core/conflicts.js';
-import { BINDER_LOCK, checkProjectName, ConflictError, createDoc, createProject, idle, openProject, peekDoc, readDoc, withLock, writeDoc, type Project } from '../core/project.js';
+import { BINDER_LOCK, checkProjectName, ConflictError, createDoc, createProject, idle, openProject, peekDoc, readDoc, untitledName, withLock, writeDoc, type Project } from '../core/project.js';
 import { countDocs } from '../core/docCounts.js';
 import type { FindOptions } from '../core/findText.js';
 import { replaceInProject, searchProject } from '../core/projectSearch.js';
 import { PROOF_KINDS, type ProofKind } from '../core/proof.js';
 import { proofProject } from '../core/projectProof.js';
 import { misspelled, suggestions } from './spell.js';
-import { addRecent, loadRecent } from '../core/recent.js';
+import { addRecent, loadRecent, normalizePlace, removeRecent, savePlace } from '../core/recent.js';
 import { flushSettings, loadSettings, removeFormat, saveFormat, updateExports, updateView } from '../core/settings.js';
 import { createSnapshot, deleteSnapshot, listSnapshots, readSnapshot, restoreSnapshot } from '../core/snapshots.js';
 import { REF_TEXT, type Collection, type DocKind, type Label, type Ref, type References, type Target } from '../core/schema.js';
@@ -81,7 +81,11 @@ function createWindow() {
   ses.setPermissionRequestHandler((wc, permission, done, details) => done(wc === win?.webContents && details.isMainFrame && ALLOWED.has(permission)));
   ses.setPermissionCheckHandler((wc, permission, _origin, details) => wc === win?.webContents && details.isMainFrame !== false && ALLOWED.has(permission));
   win.on('close', onWindowClose);
-  setupEditMenu(win);
+  setupEditMenu(
+    win,
+    () => !!current && canFormat,
+    (command) => win?.webContents.send('event:menu', command),
+  );
   win.loadFile(indexHtml);
   win.on('closed', () => (win = null));
 }
@@ -226,10 +230,10 @@ async function setCurrent(project: Project): Promise<OpenedProject> {
   }, BACKUP_EVERY_MS);
   current = { project, session, stopWatch, dirty: false, backupTimer };
   // 최근 목록 저장이 실패해도 프로젝트는 연 상태로 둔다
-  await addRecent(recentFile(), { dir: project.dir, title: project.data.title }).catch((err) => console.error('[recent]', err));
+  const recent = await addRecent(recentFile(), { dir: project.dir, title: project.data.title }).catch((err) => console.error('[recent]', err));
   win?.setTitle(`${project.data.title} — InkBread`);
   void refreshMenu();
-  return { dir: project.dir, data: project.data, session, conflicts: await findConflictFiles(project).catch(() => []) };
+  return { dir: project.dir, data: project.data, session, place: normalizePlace(recent?.[0]?.place), conflicts: await findConflictFiles(project).catch(() => []) };
 }
 
 /** 이번 세션의 프로젝트. 바꾸는 요청이면 백업할 거리가 생겼다고 표시한다 */
@@ -278,14 +282,33 @@ handle('settings:save-format', (format) => saveFormat(settingsFile(), obj(format
 handle('settings:remove-format', (id) => removeFormat(settingsFile(), str(id, '서식 ID')));
 
 handle('project:recent', () => loadRecent(recentFile()));
+handle('project:forget-recent', async (dir) => {
+  const list = await removeRecent(recentFile(), str(dir, '폴더'));
+  void refreshMenu();
+  return list;
+});
+
+handle('project:save-place', async (session, place) => {
+  await savePlace(recentFile(), projectFor(session).dir, normalizePlace(place));
+  return null;
+});
+handle('project:reveal', async (dir) => {
+  // 화면이 임의 경로를 열지 못하게 열린 프로젝트와 최근 목록에 있는 것만
+  const target = path.resolve(str(dir, '폴더'));
+  const known = [current?.project.dir, ...(await loadRecent(recentFile())).map((e) => e.dir)];
+  if (!known.some((d) => d && path.resolve(d) === target)) throw new Error('최근 목록에 없는 프로젝트입니다');
+  await access(target).catch(() => Promise.reject(new Error(`폴더를 찾을 수 없습니다. 옮겼거나 지웠을 수 있습니다: ${target}`)));
+  shell.showItemInFolder(target);
+  return null;
+});
 
 handle('project:create', async (name, template) => {
   const n = str(name, '이름');
-  const problem = checkProjectName(n);
+  const problem = n.trim() ? checkProjectName(n) : null; // 이름은 나중에 정해도 된다
   if (problem) throw new Error(problem);
   const parent = await pickFolder('프로젝트를 만들 위치', '여기에 만들기', true);
   if (!parent) return null;
-  return setCurrent(await createProject(parent, n, str(template, '템플릿')));
+  return setCurrent(await createProject(parent, n.trim() ? n : await untitledName(parent), str(template, '템플릿')));
 });
 
 handle('project:open', async () => {
@@ -343,6 +366,12 @@ handle('binder:empty-trash', async (session) => {
   await emptyTrash(p, () => backupProject(p, backupRoot()).then(() => {}));
   return p.data;
 });
+handle('binder:purge', async (session, id, confirmed) => {
+  if (!Array.isArray(confirmed)) throw new Error('확인한 문서 값이 잘못됐습니다');
+  const p = projectFor(session, true);
+  await purgeDoc(p, str(id, '문서 ID'), confirmed.map((c) => str(c, '문서 ID')), () => backupProject(p, backupRoot()).then(() => {}));
+  return p.data;
+});
 handle('binder:set-list', async (session, kind, items) => {
   const p = projectFor(session, true);
   if (kind !== 'statuses' && kind !== 'labels') throw new Error('목록 종류가 잘못됐습니다');
@@ -374,6 +403,15 @@ handle('binder:set-session-target', async (session, target) => {
 handle('binder:set-template', async (session, id) => {
   const p = projectFor(session, true);
   await setTemplate(p, str(id, '템플릿'));
+  return p.data;
+});
+handle('binder:set-title', async (session, title) => {
+  const p = projectFor(session, true);
+  await setTitle(p, str(title, '이름'));
+  await addRecent(recentFile(), { dir: p.dir, title: p.data.title }).catch((err) => console.error('[recent]', err));
+  // 저장하는 동안 다른 프로젝트를 열었으면 창 제목은 그 프로젝트의 것이다
+  if (current?.session === session) win?.setTitle(`${p.data.title} — InkBread`);
+  void refreshMenu();
   return p.data;
 });
 handle('binder:set-target', async (session, target) => {

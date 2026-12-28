@@ -7,6 +7,7 @@ import { Popover } from '@astryxdesign/core/Popover';
 import { Selector } from '@astryxdesign/core/Selector';
 import { TEMPLATES } from '../../core/templates';
 import { Text } from '@astryxdesign/core/Text';
+import { TextInput } from '@astryxdesign/core/TextInput';
 import { TreeList, type TreeListItemData } from '@astryxdesign/core/TreeList';
 import { ArrowUturnLeftIcon, ChevronDoubleLeftIcon, Cog6ToothIcon, MagnifyingGlassIcon, PlusIcon } from '@heroicons/react/24/outline';
 import { UpdateNotice } from '../UpdateNotice';
@@ -15,9 +16,8 @@ import type { BinderNode, ProjectFile, Section } from '../../core/schema';
 import type { MoveTarget } from '../../core/binder';
 import type { NewDocWhere } from '../../electron/api';
 import { episodeNumbers, nextPart } from '../../core/episodes';
+import { popDocMenu, popMenu } from './docMenu';
 import { docTitle, dropTarget, findLoc, SECTION_LABEL, type DropPos } from './tree';
-
-const api = window.inkbread;
 
 interface Props {
   data: ProjectFile;
@@ -32,8 +32,16 @@ interface Props {
   onMove(id: string, target: MoveTarget): void;
   onTrash(id: string): void;
   onRestore(id: string): void;
+  onPurge(id: string): void;
+  onToggleBookmark(id: string): void;
+  onLeaveCollection(collectionId: string, id: string): void;
+  /** 접어 둔 폴더와 구역. 접고 펼 때 이 안을 고치고 onFold를 부른다 */
+  collapsed: Set<string>;
+  onFold(): void;
+  onReveal(): void;
   onEmptyTrash(): void;
   onSetTemplate(id: string): void;
+  onSetTitle(title: string): void;
   onSearch(): void;
   onCollapse(): void;
   /** 프로젝트 닫기 */
@@ -58,6 +66,8 @@ export function Binder(props: Props) {
 
   const latest = useRef(data);
   latest.current = data;
+  const onFold = useRef(props.onFold);
+  onFold.current = props.onFold;
   const treeRef = useRef<HTMLDivElement>(null);
   // 접힌 폴더 안에 더했으면 이름 칸이 보이게 바깥쪽부터 편다 (TreeList는 접고 편 것을 밖에서 바꿀 수 없어 펴는 단추를 누른다)
   useEffect(() => {
@@ -81,39 +91,50 @@ export function Binder(props: Props) {
     return () => void (stop = true);
   }, [renamingId]);
 
+  // 접고 편 것을 기억한다. TreeList가 알려 주지 않으므로 화면에 나온 줄을 본다 (접힌 폴더 안의 것은 그대로 둔다)
+  useEffect(() => {
+    const tree = treeRef.current!;
+    const seen = new MutationObserver((changes) => {
+      let changed = false;
+      for (const { target } of changes) {
+        const li = target as HTMLElement;
+        const at = li.querySelector<HTMLElement>('[data-doc-id], [data-section]');
+        const key = at?.dataset.docId ?? at?.dataset.section;
+        const open = li.getAttribute('aria-expanded');
+        if (!li.matches('[role=treeitem]') || at?.closest('[role=treeitem]') !== li || !key || key === 'trash' || open === null) continue;
+        if ((open === 'false') === props.collapsed.has(key)) continue;
+        if (open === 'false') props.collapsed.add(key);
+        else props.collapsed.delete(key);
+        changed = true;
+      }
+      if (changed) onFold.current();
+    });
+    seen.observe(tree, { subtree: true, attributeFilter: ['aria-expanded'] });
+    // 지난번에 보던 문서가 아래쪽에 있어도 보이게
+    if (selectedId) tree.querySelector(`[data-doc-id="${selectedId}"]`)?.scrollIntoView({ block: 'nearest' });
+    return () => seen.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // 우클릭 메뉴. 빈 곳이면 원고 구역에 더한다
-  const onContextMenu = async (e: MouseEvent) => {
+  const onContextMenu = (e: MouseEvent) => {
     const el = e.target as HTMLElement;
     const row = el.closest('[role=treeitem]');
     const at = row?.querySelector<HTMLElement>('[data-doc-id], [data-section]')?.dataset;
-    // 이름을 고치는 칸에서는 잘라내기·붙여넣기 메뉴가 뜬다. 책갈피·컬렉션과 휴지통 이름에는 메뉴가 없다
+    const ref = [...(row?.querySelectorAll<HTMLElement>('[data-ref-id]') ?? [])].find((r) => r.closest('[role=treeitem]') === row)?.dataset;
+    if (ref) {
+      e.preventDefault();
+      const { refId, group } = ref as { refId: string; group: string };
+      return void popMenu(() => {
+        const c = latest.current.collections.find((c) => c.id === group);
+        if (group === 'bookmarks') return latest.current.bookmarks.includes(refId) ? [['책갈피 빼기', () => props.onToggleBookmark(refId)]] : [];
+        return c?.docIds.includes(refId) ? [[`‘${c.name}’에서 빼기`, () => props.onLeaveCollection(c.id, refId)]] : [];
+      });
+    }
+    // 이름을 고치는 칸에서는 잘라내기·붙여넣기 메뉴가 뜬다. 책갈피·컬렉션의 이름과 휴지통 이름에는 메뉴가 없다
     if (el.matches('input') || (row && !at) || at?.section === 'trash') return;
     e.preventDefault();
-    (document.activeElement as HTMLElement | null)?.blur?.(); // 원고에서 조합하던 글자나 고치던 이름을 확정한다
-    const items = () => menuItems(latest.current, at?.docId, (at?.section as Section) ?? 'body');
-    const labels = items().map((i) => i && i[0]);
-    const r = await api.menu.popup(labels);
-    if (!r.ok || r.value === null) return;
-    // 메뉴가 떠 있는 동안 문서를 옮기거나 지웠을 수 있으므로 지금 것으로 다시 만들어, 같은 메뉴일 때만 한다
-    const now = items();
-    if (now.length === labels.length) now[r.value]?.[1]();
-  };
-  /** [이름, 할 일]. null은 줄 */
-  const menuItems = (data: ProjectFile, id: string | undefined, section: Section): ([string, () => void] | null)[] => {
-    const add = (label: string, kind: 'text' | 'folder', where: NewDocWhere): [string, () => void] => [label, () => props.onCreate(kind, where)];
-    if (!id) return [add('새 문서', 'text', { section }), add('새 폴더', 'folder', { section })];
-    const loc = findLoc(data, id);
-    if (!loc) return [];
-    if (loc.section === 'trash') return [['되돌리기', () => props.onRestore(id)]];
-    const below: NewDocWhere = loc.parentId ? { parentId: loc.parentId, index: loc.index + 1 } : { section: loc.section, index: loc.index + 1 };
-    return [
-      ...(data.docs[id].kind === 'folder' ? [add('안에 새 문서', 'text', { parentId: id }), add('안에 새 폴더', 'folder', { parentId: id }), null] : []),
-      add('아래에 새 문서', 'text', below),
-      add('아래에 새 폴더', 'folder', below),
-      null,
-      ['이름 바꾸기', () => props.onStartRename(id)],
-      ['휴지통으로', () => props.onTrash(id)],
-    ];
+    void popDocMenu(() => latest.current, at?.docId, { section: (at?.section as Section) ?? 'body' }, props);
   };
 
   const selectedSection = selectedId ? findLoc(data, selectedId)?.section : undefined;
@@ -158,7 +179,7 @@ export function Binder(props: Props) {
       return {
         id: n.id,
         isSelected: n.id === selectedId,
-        isExpanded: true,
+        isExpanded: !props.collapsed.has(n.id),
         startContent: <Icon icon={meta.kind === 'folder' ? BookIcon : PageIcon} size="sm" color="inherit" />,
         label:
           renamingId === n.id ? (
@@ -213,7 +234,7 @@ export function Binder(props: Props) {
         </Text>
       ),
       children: ids.length
-        ? ids.map((id) => ({ id: `${key}:${id}`, startContent: <Icon icon={data.docs[id].kind === 'folder' ? BookIcon : PageIcon} size="sm" color="inherit" />, label: <Text maxLines={1} color="inherit">{docTitle(data, id, episodes)}</Text>, onClick: () => props.onSelect(id) }))
+        ? ids.map((id) => ({ id: `${key}:${id}`, startContent: <Icon icon={data.docs[id].kind === 'folder' ? BookIcon : PageIcon} size="sm" color="inherit" />, label: <span data-ref-id={id} data-group={key.replace('collection:', '')}><Text maxLines={1} color="inherit">{docTitle(data, id, episodes)}</Text></span>, onClick: () => props.onSelect(id) }))
         : undefined,
     });
     const known = (ids: string[]) => ids.filter((id) => data.docs[id]);
@@ -241,7 +262,7 @@ export function Binder(props: Props) {
       .map(
         (s): TreeListItemData => ({
           id: `section:${s}`,
-          isExpanded: s !== 'trash',
+          isExpanded: s !== 'trash' && !props.collapsed.has(s),
           startContent: <Icon icon={SECTION_ICON[s]} size="sm" color="secondary" />,
           label: (
             <span className="binder-section" data-section={s} onDragOver={(e) => dragId.current && e.preventDefault()} onDrop={(e) => onDropSection(e, s)}>
@@ -270,6 +291,7 @@ export function Binder(props: Props) {
           width={280}
           content={
             <Stack direction="vertical" gap={3} className="on-paper">
+              <ProjectName title={data.title} onSave={props.onSetTitle} />
               <Selector
                 label="템플릿"
                 description="문서는 그대로 두고 번호 매기기·대본 서식·분량 단위만 바꿉니다."
@@ -277,6 +299,7 @@ export function Binder(props: Props) {
                 options={[...TEMPLATES.map((t) => ({ value: t.id, label: t.name })), ...(TEMPLATES.some((t) => t.id === data.template) ? [] : [{ value: data.template, label: `${data.template} (모르는 템플릿)` }])]}
                 onChange={props.onSetTemplate}
               />
+              <Button label="폴더에서 보기" variant="secondary" size="sm" onClick={props.onReveal} />
               <Button label="프로젝트 닫기" variant="secondary" size="sm" onClick={props.onClose} />
             </Stack>
           }
@@ -297,7 +320,7 @@ export function Binder(props: Props) {
             <Button label="휴지통으로" isIconOnly tooltip="휴지통으로" icon={<Icon icon={BasketIcon} size="sm" />} variant="ghost" size="sm" onClick={() => props.onTrash(selectedId)} />
           ))}
       </HStack>
-      <div className="binder-tree" ref={treeRef} onContextMenu={(e) => void onContextMenu(e)}>
+      <div className="binder-tree" ref={treeRef} onContextMenu={onContextMenu}>
         <TreeList items={items} density="compact" variant="noGuides" />
       </div>
       <UpdateNotice isCompact />
@@ -319,6 +342,21 @@ export function Binder(props: Props) {
         />
       )}
     </Stack>
+  );
+}
+
+/** 프로젝트 이름. 칸을 벗어나거나 Enter를 누르면 저장하고, 비우면 쓰던 이름으로 되돌린다 */
+function ProjectName({ title, onSave }: { title: string; onSave(title: string): void }) {
+  const [value, setValue] = useState(title);
+  const save = () => {
+    const next = value.trim();
+    setValue(next || title);
+    if (next) onSave(next);
+  };
+  return (
+    <div className="draft-field" onBlur={save} onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && save()}>
+      <TextInput label="프로젝트 이름" description="폴더 이름은 그대로 둡니다." value={value} onChange={setValue} />
+    </div>
   );
 }
 

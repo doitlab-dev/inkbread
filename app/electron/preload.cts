@@ -16,10 +16,13 @@ const api: InkBreadApi = {
   },
   project: {
     recent: call('project:recent'),
+    forgetRecent: call('project:forget-recent'),
     create: call('project:create'),
     open: call('project:open'),
     openRecent: call('project:open-recent'),
     close: call('project:close'),
+    savePlace: call('project:save-place'),
+    reveal: call('project:reveal'),
   },
   binder: {
     create: call('binder:create'),
@@ -28,6 +31,7 @@ const api: InkBreadApi = {
     trash: call('binder:trash'),
     restore: call('binder:restore'),
     emptyTrash: call('binder:empty-trash'),
+    purge: call('binder:purge'),
     setList: call('binder:set-list'),
     setCollections: call('binder:set-collections'),
     toggleBookmark: call('binder:toggle-bookmark'),
@@ -35,6 +39,7 @@ const api: InkBreadApi = {
     setSessionTarget: call('binder:set-session-target'),
     setTarget: call('binder:set-target'),
     setTemplate: call('binder:set-template'),
+    setTitle: call('binder:set-title'),
   },
   doc: {
     read: call('doc:read'),

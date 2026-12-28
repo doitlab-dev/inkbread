@@ -1,6 +1,6 @@
 // 화면(src/)과 메인 프로세스가 주고받는 형식. preload와 화면이 같이 쓴다.
 import type { BookInfo, Collection, DocKind, Label, NamedItem, ProjectFile, Ref, References, Section, Target, Term } from '../core/schema.js';
-import type { RecentEntry } from '../core/recent.js';
+import type { Place, RecentEntry } from '../core/recent.js';
 import type { DocMetaPatch, MoveTarget } from '../core/binder.js';
 import type { SnapshotInfo } from '../core/snapshots.js';
 import type { ConflictFile } from '../core/conflicts.js';
@@ -16,7 +16,7 @@ import type { ExportChoice, ExportFormat, ExportType } from '../core/exportForma
 import type { CoverInfo } from '../core/stores.js';
 import type { ViewSettings } from '../core/viewSettings.js';
 
-export type FormatCommand = 'bold' | 'italic' | 'h1' | 'h2' | 'body' | 'quote' | 'scene' | 'note' | 'undo' | 'redo';
+export type FormatCommand = 'bold' | 'italic' | 'h1' | 'h2' | 'body' | 'quote' | 'scene' | 'note' | 'link' | 'undo' | 'redo';
 /** 메뉴 막대에서 화면으로 보내는 명령 */
 export type MenuCommand =
   | FormatCommand
@@ -58,6 +58,8 @@ export interface OpenedProject {
    * 프로젝트를 바꾼 뒤 늦게 도착한 저장 요청이 다른 프로젝트(복사본이면 문서 ID까지 같다)를 덮지 않게 한다.
    */
   session: string;
+  /** 지난번에 보던 자리 */
+  place: Place;
   /** 클라우드 동기화가 만든 충돌 사본 */
   conflicts: ConflictFile[];
 }
@@ -98,6 +100,8 @@ export interface InkBreadApi {
   };
   project: {
     recent(): Promise<Result<RecentEntry[]>>;
+    /** 최근 목록에서만 뺀다 (프로젝트 폴더는 그대로). 남은 목록을 돌려준다 */
+    forgetRecent(dir: string): Promise<Result<RecentEntry[]>>;
     /** 상위 폴더를 고르는 창을 띄운 뒤 그 아래에 name 폴더로 만든다. 취소하면 value가 null */
     create(name: string, template: string): Promise<Result<OpenedProject | null>>;
     /** 폴더를 고르는 창을 띄워 연다. 취소하면 value가 null */
@@ -105,6 +109,9 @@ export interface InkBreadApi {
     /** 최근 목록에 있는 프로젝트만 열 수 있다 */
     openRecent(dir: string): Promise<Result<OpenedProject>>;
     close(): Promise<Result<null>>;
+    savePlace(session: string, place: Place): Promise<Result<null>>;
+    /** 프로젝트 폴더를 파인더·탐색기에서 보인다 */
+    reveal(dir: string): Promise<Result<null>>;
   };
   /** 바인더 조작. 바뀐 프로젝트 정보를 돌려준다 */
   binder: {
@@ -114,6 +121,8 @@ export interface InkBreadApi {
     trash(session: string, id: string): Promise<Result<ProjectFile>>;
     restore(session: string, id: string): Promise<Result<ProjectFile>>;
     emptyTrash(session: string): Promise<Result<ProjectFile>>;
+    /** 휴지통의 문서 하나를 아래까지 아주 지운다. confirmed에 없는 문서가 들어 있으면 지우지 않는다 */
+    purge(session: string, id: string, confirmed: string[]): Promise<Result<ProjectFile>>;
     /** 상태·라벨 목록을 통째로 바꾼다. 빠진 것을 쓰던 문서는 '없음'이 된다 */
     setList(session: string, kind: 'statuses' | 'labels', items: (NamedItem | Label)[]): Promise<Result<ProjectFile>>;
     /** 컬렉션 목록을 통째로 바꾼다 */
@@ -127,6 +136,8 @@ export interface InkBreadApi {
     setTarget(session: string, target: Target | null): Promise<Result<ProjectFile>>;
     /** 템플릿을 바꾼다. 문서는 그대로 */
     setTemplate(session: string, id: string): Promise<Result<ProjectFile>>;
+    /** 프로젝트 이름 바꾸기. 폴더 이름은 그대로 둔다 */
+    setTitle(session: string, title: string): Promise<Result<ProjectFile>>;
   };
   doc: {
     read(session: string, id: string): Promise<Result<string>>;

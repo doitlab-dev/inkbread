@@ -29,6 +29,7 @@ const POV: Template['labels'] = [
 ];
 
 export const TEMPLATES: Template[] = [
+  { id: 'blank', name: '빈 프로젝트', description: '빈 문서 하나로 시작', binder: { body: ['제목 없음'] } },
   {
     id: 'novel',
     name: '장편 소설',
@@ -63,7 +64,6 @@ export const TEMPLATES: Template[] = [
       research: ['출판기획서', '목차 구상', ['참고자료', ['인용 출처']]],
     },
   },
-  { id: 'blank', name: '빈 프로젝트', description: '빈 문서 하나로 시작', binder: { body: ['제목 없음'] } },
   { id: 'short', name: '단편 소설', description: '본문 하나와 인물·자료 폴더', binder: { body: ['본문'], research: [['인물', ['주인공']], ['자료', []]] }, labels: POV },
   { id: 'poetry', name: '시집', description: '부와 시', binder: { front: ['시인의 말'], body: [['1부', ['첫 번째 시', '두 번째 시']], ['2부', ['첫 번째 시']]], research: ['시작 메모'] } },
   {

@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { TEMPLATES } from './templates.js';
 import { mkdir, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { checkProjectName, createDoc, createProject, openProject, ProjectError, readDoc, saveProject, writeDoc } from './project.js';
+import { checkProjectName, createDoc, createProject, openProject, ProjectError, readDoc, saveProject, untitledName, writeDoc } from './project.js';
+import { setTitle } from './binder.js';
 import { newDocMeta, newId, ProjectFormatError } from './schema.js';
 import { NewerFormatError } from './migrate.js';
-import { addRecent, loadRecent, removeRecent } from './recent.js';
+import { addRecent, loadRecent, normalizePlace, removeRecent, savePlace } from './recent.js';
 import { tmpDir } from './testutil.js';
 
 test('만들기 → 문서 만들고 쓰기 → 다시 열기', async () => {
@@ -23,6 +24,29 @@ test('만들기 → 문서 만들고 쓰기 → 다시 열기', async () => {
   assert.equal(await readDoc(q, id), '# 1장\n\n그날 아침 빵집 앞을 지나던 그는\n');
   assert.equal(await readDoc(q, part), '');
   assert.deepEqual((await readdir(p.dir)).sort(), ['docs', 'project.json']);
+});
+
+test('보던 자리: 다시 열어도 남고, 목록에 없으면 두지 않고, 이상한 값은 버린다', async () => {
+  const file = path.join(await tmpDir(), 'recent.json');
+  await addRecent(file, { dir: '/a', title: 'a' });
+  await savePlace(file, '/a', { doc: 'd1', collapsed: ['f1'] });
+  await savePlace(file, '/b', { doc: 'd2', collapsed: [] });
+  const [a, ...rest] = await addRecent(file, { dir: '/a', title: '새 이름' });
+  assert.deepEqual([a.title, a.place, rest.length], ['새 이름', { doc: 'd1', collapsed: ['f1'] }, 0]);
+  assert.deepEqual(normalizePlace({ doc: 3, collapsed: ['x', 1] }), { doc: null, collapsed: ['x'] });
+  assert.deepEqual(normalizePlace(undefined), { doc: null, collapsed: [] });
+});
+
+test('이름 없이 만들기: 겹치지 않는 이름을 쓰고, 나중에 바꿔도 폴더는 그대로', async () => {
+  const parent = await tmpDir();
+  assert.equal(await untitledName(parent), '제목 없는 글');
+  const p = await createProject(parent, '제목 없는 글', 'blank');
+  assert.equal(await untitledName(parent), '제목 없는 글 2');
+  await setTitle(p, ' 잉크 냄새 ');
+  assert.throws(() => setTitle(p, '  '), ProjectError);
+  const q = await openProject(p.dir);
+  assert.equal(q.data.title, '잉크 냄새');
+  assert.equal(path.basename(q.dir), '제목 없는 글');
 });
 
 test('본문 파일이 없으면 빈 문서로 넘기지 않고 오류 (동기화 덜 된 원고를 빈 파일로 덮지 않게)', async () => {

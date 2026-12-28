@@ -105,6 +105,14 @@ export function checkProjectName(name: string): string | null {
 // OS가 빈 폴더에 알아서 만드는 파일
 const OS_JUNK = new Set(['.DS_Store', 'desktop.ini', 'Thumbs.db']);
 
+/** 이름을 정하지 않고 만들 때 쓸, 그 자리에 없는 이름 */
+export async function untitledName(parentDir: string): Promise<string> {
+  const taken = new Set((await readdir(parentDir)).map((f) => f.normalize('NFC')));
+  let name = '제목 없는 글';
+  for (let i = 2; taken.has(name); i++) name = `제목 없는 글 ${i}`;
+  return name;
+}
+
 /** template을 주면 그 뼈대대로 문서까지 만든다. 없으면 문서가 하나도 없는 프로젝트 */
 export async function createProject(parentDir: string, name: string, template?: string): Promise<Project> {
   const problem = checkProjectName(name);

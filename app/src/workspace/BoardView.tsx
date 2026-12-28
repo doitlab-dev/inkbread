@@ -1,5 +1,5 @@
 // 고른 폴더를 통째로 보는 화면: 이어 보기(연속 읽기) · 카드(코르크보드) · 표(아웃라이너)
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type MouseEvent } from 'react';
 import { DOMSerializer } from '@tiptap/pm/model';
 import { Selector } from '@astryxdesign/core/Selector';
 import { Text } from '@astryxdesign/core/Text';
@@ -12,6 +12,8 @@ import { blockText } from '../../core/blockText';
 import { isScript, scriptLine } from '../../core/script';
 import { linkAt } from './DocLinkButton';
 import { episodeNumbers } from '../../core/episodes';
+import type { NewDocWhere } from '../../electron/api';
+import { popDocMenu, type DocMenuActions } from './docMenu';
 import { docTitle, dropTarget, findLoc, SECTION_LABEL } from './tree';
 
 const api = window.inkbread;
@@ -36,14 +38,16 @@ interface Props {
   onOpenLink(id: string): void;
   onUpdate(id: string, patch: DocMetaPatch): Promise<boolean>;
   onMove(id: string, target: MoveTarget): void;
+  /** 카드·표의 우클릭 메뉴 */
+  menu: DocMenuActions;
 }
 
 /** 볼 범위: 고른 문서 아래. 아래가 없으면 그 문서가 있는 자리의 문서들 */
-function scopeOf(data: ProjectFile, id: string | null): { title: string; nodes: BinderNode[] } {
+function scopeOf(data: ProjectFile, id: string | null): { title: string; nodes: BinderNode[]; place: NewDocWhere } {
   const loc = id ? findLoc(data, id) : null;
-  if (!loc) return { title: SECTION_LABEL.body, nodes: data.binder.body };
-  if (loc.node.children.length) return { title: data.docs[loc.node.id].title, nodes: loc.node.children };
-  return { title: loc.parentId ? data.docs[loc.parentId].title : SECTION_LABEL[loc.section], nodes: loc.siblings };
+  if (!loc) return { title: SECTION_LABEL.body, nodes: data.binder.body, place: { section: 'body' } };
+  if (loc.node.children.length) return { title: data.docs[loc.node.id].title, nodes: loc.node.children, place: { parentId: loc.node.id } };
+  return { title: loc.parentId ? data.docs[loc.parentId].title : SECTION_LABEL[loc.section], nodes: loc.siblings, place: loc.parentId ? { parentId: loc.parentId } : { section: loc.section } };
 }
 
 /** 본문 파일이 바뀔 때마다 1씩 (잇따른 변경은 모아서). 저장된 글을 보여 주는 화면이 다시 읽게 한다 */
@@ -67,9 +71,19 @@ function useFileChanges(): number {
 const flatten = (nodes: BinderNode[], depth = 0): { id: string; depth: number }[] => nodes.flatMap((n) => [{ id: n.id, depth }, ...flatten(n.children, depth + 1)]);
 
 export function BoardView(props: Props) {
-  const { title, nodes } = scopeOf(props.data, props.selectedId);
+  const { title, nodes, place } = scopeOf(props.data, props.selectedId);
+  const latest = useRef(props.data);
+  latest.current = props.data;
+  const onContextMenu = (e: MouseEvent) => {
+    const el = e.target as HTMLElement;
+    const id = el.closest<HTMLElement>('[data-doc-id]')?.dataset.docId;
+    // 시놉시스 칸에서는 잘라내기·붙여넣기 메뉴가, 이어 보기에서는 고른 글의 복사 메뉴가 뜬다
+    if (props.mode === 'read' || el.matches('textarea, input') || (!id && props.readOnly)) return;
+    e.preventDefault();
+    void popDocMenu(() => latest.current, id, place, props.menu);
+  };
   return (
-    <div className="board" role="region" aria-label={title}>
+    <div className="board" role="region" aria-label={title} onContextMenu={onContextMenu}>
       <Text type="label" className="board-title">
         {title}
       </Text>
@@ -158,6 +172,7 @@ function Cards({ data, nodes, readOnly, onOpen, onUpdate, onMove }: Props & { no
         return (
           <article
             key={id}
+            data-doc-id={id}
             className={`index-card board-card${over?.id === id ? ` drop-${over.pos}` : ''}`}
             style={label && { borderTop: `4px solid ${label.color}` }}
             aria-label={meta.title}
@@ -251,7 +266,7 @@ function Table({ session, data, rows, readOnly, version, flush, onOpen, onUpdate
             const meta = data.docs[id];
             const c = counts[id];
             return (
-              <tr key={id}>
+              <tr key={id} data-doc-id={id}>
                 <td style={{ paddingInlineStart: 8 + depth * 18 }}>
                   <button type="button" className="card-title" onClick={() => onOpen(id)}>
                     {docTitle(data, id, episodes)}
