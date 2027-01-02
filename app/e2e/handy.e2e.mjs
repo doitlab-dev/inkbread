@@ -52,6 +52,7 @@ try {
     assert.equal(await body('두 번째 시 사본'), '저장되기 전의 글\n');
     await pickAt(row(page, '2부'), '복제');
     await until(async () => (await shape()).endsWith('2부(첫 번째 시),2부 사본(첫 번째 시)'), '폴더 사본');
+    await until(async () => (await title()) === '2부 사본', '폴더 사본 열림');
   });
 
   await check('옆에 띄우기: 카드를 보고 있어도 원고 옆에 뜬다', async () => {
