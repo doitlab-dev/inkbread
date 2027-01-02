@@ -13,7 +13,7 @@ import { stockOf, unitCount } from '../../core/episodes';
 import { findInDoc, type FindOptions } from '../../core/findText';
 import { locateText, locateToFix, type Issue, type ProofKind } from '../../core/proof';
 import type { ReplaceResult } from '../../core/projectSearch';
-import type { BinderNode, ProjectFile, Target } from '../../core/schema';
+import type { BinderNode, Collection, ProjectFile, Target } from '../../core/schema';
 import type { DocMetaPatch, MoveTarget } from '../../core/binder';
 import type { FormatCommand, ImportPreview, MenuCommand, NewDocWhere, OpenedProject, Result } from '../../electron/api';
 import { Binder } from './Binder';
@@ -33,6 +33,7 @@ import { SidePane } from './SidePane';
 import { SearchPanel } from './SearchPanel';
 import { commitTargetDraft, sameTarget } from './TargetField';
 import { findLoc, firstDoc, newDocPlace, subtree, type Loc } from './tree';
+import { docOfRow } from './docMenu';
 
 const api = window.inkbread;
 const stopKey = (e: KeyboardEvent) => e.preventDefault();
@@ -90,7 +91,15 @@ export function Workspace({ opened, onClosed, onReopen, onOpened }: Props) {
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
   // 다시 열 때 이어 가게 보던 문서와 접은 폴더를 기억한다. 못 저장해도 쓰는 데는 지장이 없어 알리지 않는다
-  const [collapsed] = useState(() => new Set(opened.place.collapsed));
+  const [collapsed] = useState(() => {
+    const set = new Set(opened.place.collapsed);
+    // 처음 여는 문서가 접힌 폴더 안에 있으면 바인더에서 어디인지 보이게 그 길만 편다
+    for (let loc = selected ? findLoc(opened.data, selected) : null; loc; loc = loc.parentId ? findLoc(opened.data, loc.parentId) : null) {
+      if (loc.parentId) set.delete(loc.parentId);
+      else set.delete(loc.section);
+    }
+    return set;
+  });
   const placeSaved = useRef<Promise<unknown>>(Promise.resolve());
   const savePlace = () => void (placeSaved.current = api.project.savePlace(session, { doc: selectedRef.current, collapsed: [...collapsed].filter((id) => dataRef.current.docs[id] || id in dataRef.current.binder) }));
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -166,6 +175,7 @@ export function Workspace({ opened, onClosed, onReopen, onOpened }: Props) {
     return ok;
   };
 
+  const collectionQueue = useRef<Promise<void>>(Promise.resolve());
   // 내보내기 창에서 아직 저장하지 않은 책 정보를 저장하는 함수
   const exportFlush = useRef<(() => Promise<boolean>) | null>(null);
 
@@ -174,25 +184,35 @@ export function Workspace({ opened, onClosed, onReopen, onOpened }: Props) {
     commitTargetDraft();
     const targetSaved = await saveTarget();
     const titleSaved = await saveTitle();
+    await collectionQueue.current;
     const metaSaved = metaFlush.current ? await metaFlush.current() : true;
     const bookSaved = exportFlush.current ? await exportFlush.current() : true;
     let boardSaved = true;
     for (const [id, patch] of [...boardPending.current]) if (dataRef.current.docs[id] && !(await updateFromBoard(id, patch))) boardSaved = false;
     await editor.current?.flush();
     await saveWritten();
-    await placeSaved.current;
+    await Promise.race([placeSaved.current, new Promise((r) => setTimeout(r, 1000))]); // 이것 때문에 닫기가 늦어지지 않게
     // 본문은 맨 마지막에 한 번 더: 위에서 기다리는 동안 친 글을 두고 문서를 바꾸거나 닫지 않게
     const bodySaved = (await editor.current?.flush()) ?? true;
     return targetSaved && titleSaved && metaSaved && bookSaved && bodySaved && boardSaved;
   }, []);
   /** 닫기 직전: 다 저장한 뒤로는 입력을 막는다 (닫히기 전까지 친 글은 저장할 곳이 없다) */
   const freeze = useCallback(() => {
+    if (frozenRef.current) return;
     (document.activeElement as HTMLElement | null)?.blur?.();
     editor.current?.freeze();
     // Tab으로 인스펙터 입력칸에 들어가 쓰는 것도 막는다
     window.addEventListener('keydown', stopKey, true);
     frozenRef.current = true;
     setFrozen(true);
+  }, []);
+  const closingProject = useRef(false); // 프로젝트를 닫는 중에 막은 것은 풀지 않는다
+  const thaw = useCallback(() => {
+    if (!frozenRef.current || closingProject.current) return;
+    window.removeEventListener('keydown', stopKey, true);
+    editor.current?.thaw();
+    frozenRef.current = false;
+    setFrozen(false);
   }, []);
   // 프로젝트만 닫고 앱은 계속 쓸 수 있으므로 막은 자판을 푼다
   useEffect(() => () => window.removeEventListener('keydown', stopKey, true), []);
@@ -349,6 +369,13 @@ export function Workspace({ opened, onClosed, onReopen, onOpened }: Props) {
     editor.current?.reveal({ docId, locate: (doc) => findInDoc(doc, options)[index] });
   };
 
+  /** 찾기·교정을 닫고 쓰던 자리로 */
+  const closePanel = () => {
+    setSearchKey(0);
+    setProofOpen(false);
+    document.querySelector<HTMLElement>('.editor-pane .tiptap')?.focus();
+  };
+
   // ---- 교정 ----
   const [proofOpen, setProofOpen] = useState(false);
   const toggleProof = () => {
@@ -426,6 +453,52 @@ export function Workspace({ opened, onClosed, onReopen, onOpened }: Props) {
     if (!r.ok) setError(r.error);
     else if (r.value) setImporting(r.value);
   };
+  // 창에 끌어다 놓은 파일. 에디터가 먼저 받지 않게 창에서 가로챈다
+  const [isDropping, setIsDropping] = useState(false);
+  const importDropped = async (files: File[]) => {
+    if (picking.current || frozenRef.current || replacing.current || document.querySelector('dialog[open]')) return;
+    if (files.length !== 1) return setError('파일은 한 번에 하나씩 가져옵니다.');
+    if (files[0].size > 300 * 1024 * 1024) return setError('파일이 너무 큽니다'); // 메모리에 올리기 전에 본다
+    picking.current = true;
+    try {
+      const r = await api.import.dropped(session, files[0].name, new Uint8Array(await files[0].arrayBuffer()));
+      // 읽는 동안 다른 창을 열었거나 모두 바꾸기를 시작했으면 겹쳐 띄우지 않는다
+      if (frozenRef.current || replacing.current || document.querySelector('dialog[open]')) return void api.import.drop();
+      if (r.ok) setImporting(r.value);
+      else setError(r.error);
+    } catch {
+      setError('끌어다 놓은 것을 읽지 못했습니다. 폴더가 아니라 워드·한글 파일을 놓으세요.');
+    } finally {
+      picking.current = false;
+    }
+  };
+  const importDroppedRef = useRef(importDropped);
+  importDroppedRef.current = importDropped;
+  useEffect(() => {
+    const isFile = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files');
+    const over = (e: DragEvent) => {
+      if (!isFile(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setIsDropping(!document.querySelector('dialog[open]'));
+    };
+    const leave = (e: DragEvent) => !e.relatedTarget && setIsDropping(false);
+    const drop = (e: DragEvent) => {
+      if (!isFile(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setIsDropping(false);
+      void importDroppedRef.current([...e.dataTransfer!.files]);
+    };
+    window.addEventListener('dragover', over, true);
+    window.addEventListener('dragleave', leave, true);
+    window.addEventListener('drop', drop, true);
+    return () => {
+      window.removeEventListener('dragover', over, true);
+      window.removeEventListener('dragleave', leave, true);
+      window.removeEventListener('drop', drop, true);
+    };
+  }, []);
   const endImport = () => {
     setImporting(null);
     void api.import.drop();
@@ -451,6 +524,40 @@ export function Workspace({ opened, onClosed, onReopen, onOpened }: Props) {
     setProofOpen(false);
     if (startPanel.isCollapsed) startPanel.expand();
   };
+  const startRename = (id: string) => {
+    showBinder();
+    setRenaming(id);
+  };
+  /** 조합하던 글자를 원고에 확정한다 */
+  const settle = async () => {
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    await new Promise((r) => setTimeout(r, 60));
+  };
+  const duplicate = async (id: string) => {
+    if (creating.current || replacing.current || frozenRef.current) return;
+    creating.current = true;
+    try {
+      // 저장된 글을 베끼므로 조합하던 글자를 확정하고 남은 글부터 저장한다
+      await settle();
+      if (!(await mustFlush('복제하지'))) return;
+      const v = await apply(api.binder.duplicate(session, id), (v) => v.data);
+      // 만드는 동안 친 글이 있을 수 있으므로 넘어가기 전에 한 번 더 저장한다 (createNow와 같음)
+      await settle();
+      if (v && (await mustFlush('사본을 열지')) && !replacing.current && !frozenRef.current) {
+        selectSeq.current++;
+        flushSync(() => setSelected(v.id));
+      }
+    } finally {
+      creating.current = false;
+    }
+  };
+  const openSide = (id: string) => {
+    setFocusMode(false);
+    setMode('write');
+    setComparing(null);
+    setSideId(id);
+    setSideOpen(true);
+  };
   const addAndName = (kind: 'text' | 'folder', where?: NewDocWhere) => {
     showBinder();
     void create(kind, where);
@@ -466,6 +573,7 @@ export function Workspace({ opened, onClosed, onReopen, onOpened }: Props) {
   const trash = async (id: string, target: MoveTarget = { section: 'trash' }) => {
     if (!(await mustFlush('휴지통으로 옮기지'))) return null;
     const from = findLoc(dataRef.current, id);
+    if (from?.section === 'trash') return null; // 잇달아 눌러 이미 버렸다. 되돌릴 자리를 덮지 않는다
     const after = await apply(api.binder.move(session, id, target), (d) => d);
     if (after && from) setNotice({ text: `‘${after.docs[id].title}’ 휴지통으로 옮겼습니다.`, action: '되돌리기', run: () => void untrash(id, from) });
     return after;
@@ -489,13 +597,23 @@ export function Workspace({ opened, onClosed, onReopen, onOpened }: Props) {
     setNotice({
       text: `‘${dataRef.current.docs[id].title}’${ids.length > 1 ? `와 안에 든 문서 ${(ids.length - 1).toLocaleString()}개를` : ''} 아주 지울까요? 스냅샷도 같이 지웁니다.`,
       action: '아주 지우기',
-      run: () => void apply(api.binder.purge(session, id, ids), (d) => d).then(leaveDeleted),
+      run: async () => {
+        // 지우기 전에 남기는 백업에 방금 친 글까지 담는다
+        if (!(await mustFlush('지우지'))) return;
+        const seq = selectSeq.current;
+        leaveDeleted(await apply(api.binder.purge(session, id, ids), (d) => d), seq);
+      },
     });
   };
   /** 보던 문서를 아주 지웠으면 첫 문서로. 지우는 동안 다른 문서로 옮겼을 수 있으므로 끝난 시점에 본다 */
-  const leaveDeleted = (d: ProjectFile | null) => {
+  const leaveDeleted = (d: ProjectFile | null, seq = selectSeq.current) => {
     const now = selectedRef.current;
-    if (d && now && !d.docs[now]) {
+    // 지우는 동안 다른 문서를 눌렀으면 그 문서가 열린다
+    if (!d || !now || d.docs[now]) return;
+    if (seq !== selectSeq.current) {
+      // 누른 문서도 같이 지워졌으면 열리지 않으므로 잠시 뒤 다시 본다
+      setTimeout(() => selectedRef.current === now && leaveDeleted(d), 500);
+    } else {
       selectSeq.current++;
       setSelected(firstDoc(d));
     }
@@ -512,13 +630,17 @@ export function Workspace({ opened, onClosed, onReopen, onOpened }: Props) {
     const to = next ?? (after && firstDoc(after));
     if (after && to && now && findLoc(after, now)?.section === 'trash') await select(to);
   };
-  // 저장 응답이 오기 전에 이어서 빼도 앞의 변경이 남게 최신 목록을 든다
+  // 컬렉션은 목록을 통째로 저장한다. 잇달아 바꿔도 앞의 변경이 남게 한 번에 하나씩, 앞의 결과에서 고친다
   const collections = useRef(data.collections);
   useEffect(() => void (collections.current = data.collections), [data.collections]);
-  const leaveCollection = (collectionId: string, id: string) => {
-    collections.current = collections.current.map((c) => (c.id === collectionId ? { ...c, docIds: c.docIds.filter((d) => d !== id) } : c));
-    void apply(api.binder.setCollections(session, collections.current), (d) => d);
+  const changeCollections = (change: (now: Collection[]) => Collection[]) => {
+    collectionQueue.current = collectionQueue.current.then(async () => {
+      const d = await apply(api.binder.setCollections(session, change(collections.current)), (d) => d);
+      if (d) collections.current = d.collections;
+    });
   };
+  const collect = (collectionId: string, id: string, on: boolean) =>
+    changeCollections((now) => now.map((c) => (c.id === collectionId ? { ...c, docIds: on ? [...c.docIds, id] : c.docIds.filter((d) => d !== id) } : c)));
   const restore = (id: string) => apply(api.binder.restore(session, id), (d) => d);
   const emptyTrash = async () => {
     setNotice(null);
@@ -527,20 +649,31 @@ export function Workspace({ opened, onClosed, onReopen, onOpened }: Props) {
 
   const close = async () => {
     if (!(await mustFlush('닫지'))) return;
+    closingProject.current = true;
     freeze();
     await api.project.close();
     onClosed();
   };
 
+  const closing = useRef(0);
   // 창을 닫기 전에 메인이 부른다
   useEffect(
     () =>
       api.events.onFlushRequest(async () => {
+        const mine = ++closing.current;
         const saved = await flush();
-        if (saved) freeze();
+        if (saved && mine === closing.current) freeze();
         return saved;
       }),
     [flush, freeze],
+  );
+  useEffect(
+    () =>
+      api.events.onStay(() => {
+        closing.current++; // 아직 저장하는 중이면 끝난 뒤에도 막지 않는다
+        thaw();
+      }),
+    [thaw],
   );
 
   // 앱 밖에서 바뀐 파일
@@ -585,13 +718,20 @@ export function Workspace({ opened, onClosed, onReopen, onOpened }: Props) {
       if (at?.matches('input, textarea')) return;
       // 바인더 등에 있을 때 실행 취소를 눌러 보고 있지 않던 원고가 바뀌지 않게
       if ((command === 'undo' || command === 'redo') && at !== document.body && !at?.closest('.tiptap')) return;
-      if (command === 'link') setFocusMode(false); // 문서를 고르는 창이 도구줄에 뜬다
       if (canFormat) editor.current?.format(command as FormatCommand);
       return;
     }
     if (command === 'search') return openSearch();
     if (command === 'focus') return toggleFocus();
     commitTargetDraft();
+    if (command === 'rename' || command === 'duplicate') {
+      // 바인더에서 자판으로 고른 줄, 없으면 보고 있는 문서
+      const line = document.activeElement?.closest('.binder-tree [role=treeitem]');
+      const id = line ? docOfRow(line) : selected;
+      if (!id || (findLoc(data, id)?.section ?? 'trash') === 'trash') return;
+      setFocusMode(false);
+      return command === 'rename' ? startRename(id) : void duplicate(id);
+    }
     if (command === 'proof') {
       setFocusMode(false);
       return toggleProof();
@@ -650,6 +790,7 @@ export function Workspace({ opened, onClosed, onReopen, onOpened }: Props) {
           <Button label="알림 닫기" isIconOnly icon={<Icon icon={XMarkIcon} size="sm" />} variant="ghost" size="sm" onClick={() => setNotice(null)} />
         </div>
       )}
+      {isDropping && <div className="drop-here">놓으면 워드·한글 파일을 원고로 가져옵니다</div>}
       {(frozen || isReplacing) && <div className="workspace-frozen" aria-hidden />}
       {refsOpen && <RefsDialog session={session} references={data.references} onData={setData} flush={flush} onConflict={() => setProjectChanged(true)} onClose={() => setRefsOpen(false)} />}
       {importing && <ImportDialog file={importing} isWebnovel={data.template === 'webnovel'} onRun={runImport} onClose={endImport} />}
@@ -672,7 +813,7 @@ export function Workspace({ opened, onClosed, onReopen, onOpened }: Props) {
             {!startPanel.isCollapsed && (
               <LayoutPanel width={startPanel.size} hasDivider={false} padding={0} label="바인더">
                 {searchKey > 0 ? (
-                  <SearchPanel data={data} focusKey={searchKey} onFind={find} onReplace={replaceAll} onOpen={openHit} onClose={() => setSearchKey(0)} />
+                  <SearchPanel data={data} focusKey={searchKey} onFind={find} onReplace={replaceAll} onOpen={openHit} onOpenDoc={(id) => void openForWriting(id)} onClose={closePanel} />
                 ) : proofOpen ? (
                   <ProofPanel
                     data={data}
@@ -680,7 +821,7 @@ export function Workspace({ opened, onClosed, onReopen, onOpened }: Props) {
                     onOpen={(id, issue) => void openIssue(id, issue)}
                     onFix={fixIssue}
                     onSetProofing={async (patch) => (await apply(api.proof.setProofing(session, patch), (d) => d)) !== null}
-                    onClose={() => setProofOpen(false)}
+                    onClose={closePanel}
                   />
                 ) : (
                   <Binder
@@ -696,8 +837,10 @@ export function Workspace({ opened, onClosed, onReopen, onOpened }: Props) {
                     onTrash={(id) => void trash(id)}
                     onRestore={restore}
                     onPurge={askPurge}
+                    onDuplicate={(id) => void duplicate(id)}
+                    onSide={openSide}
                     onToggleBookmark={(id) => void apply(api.binder.toggleBookmark(session, id), (d) => d)}
-                    onLeaveCollection={leaveCollection}
+                    onLeaveCollection={(c, id) => collect(c, id, false)}
                     collapsed={collapsed}
                     onFold={savePlace}
                     onReveal={() => void api.project.reveal(opened.dir).then((r) => !r.ok && setError(r.error))}
@@ -790,10 +933,9 @@ export function Workspace({ opened, onClosed, onReopen, onOpened }: Props) {
                   onMove={move}
                   menu={{
                     onCreate: addAndName,
-                    onStartRename: (id) => {
-                      showBinder();
-                      setRenaming(id);
-                    },
+                    onStartRename: startRename,
+                    onDuplicate: (id) => void duplicate(id),
+                    onSide: openSide,
                     onTrash: (id) => void trashFromBoard(id),
                     onRestore: (id) => void restore(id),
                     onPurge: askPurge,
@@ -816,6 +958,7 @@ export function Workspace({ opened, onClosed, onReopen, onOpened }: Props) {
                 onToggleBookmark={() => selected && void apply(api.binder.toggleBookmark(session, selected), (d) => d)}
                 onOpenLink={openLink}
                 onManageRefs={() => setRefsOpen(true)}
+                onLeaveFocus={() => setFocusMode(false)}
                 onWritten={addWritten}
                 statusExtra={
                   <>
@@ -882,7 +1025,9 @@ export function Workspace({ opened, onClosed, onReopen, onOpened }: Props) {
                   readOnly={readOnly}
                   snapVersion={snapVersion}
                   onUpdate={update}
-                  onSetCollections={(items) => void apply(api.binder.setCollections(session, items), (d) => d)}
+                  onCollect={collect}
+                  // 이름·더하기·지우기만 바꾼다. 담긴 문서는 지금 것을 쓴다
+                  onSetCollections={(items) => changeCollections((now) => items.map((i) => ({ ...i, docIds: now.find((c) => c.id === i.id)?.docIds ?? [] })))}
                   onSetList={(kind, items) => void apply(api.binder.setList(session, kind, items), (d) => d)}
                   flush={flush}
                   onRestored={(id, md) => editor.current?.replace(id, md)}

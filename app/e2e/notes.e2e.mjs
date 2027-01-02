@@ -113,7 +113,7 @@ try {
     await until(async () => (await page.getByTestId('note-preview').textContent()) === '각주에: 홍길동, 『잉크의 역사』, 두잇출판, 2020, 23쪽.', '미리보기');
     // 각주 창 위에서 출처를 관리해도 각주가 그대로다
     await dialog('각주').getByRole('button', { name: '출처 관리' }).click();
-    await dialog('참고문헌').getByRole('button', { name: /잉크의 역사/ }).click();
+    await dialog('참고문헌').locator('.ref-open', { hasText: '잉크의 역사' }).click();
     await dialog('출처 고치기').getByRole('button', { name: '출처 지우기' }).click();
     await dialog('출처 고치기').getByText(/인용한 문서가 있어 지우지 않았습니다/).waitFor();
     await page.keyboard.press('Escape');

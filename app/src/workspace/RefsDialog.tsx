@@ -71,8 +71,21 @@ export function RefsDialog({ session, references, onData, flush, onConflict, onC
     }
   };
 
+  // 목록에서 찾기, 바로 지우기 (두 번 눌러 확인)
+  const [filter, setFilter] = useState('');
+  const [confirm, setConfirm] = useState<string | null>(null);
   const sorted = useMemo(() => sortRefs(items), [items]);
   const entries = useMemo(() => bibliography(items, style), [items, style]);
+  const plain = (s: string) => s.normalize('NFC').toLowerCase();
+  const shown = sorted.map((r, i) => ({ r, entry: entries[i] })).filter(({ r, entry }) => plain(`${refLabel(r)} ${entry.map((e) => e.text).join('')}`).includes(plain(filter.trim())));
+  const askRemove = (id: string) => {
+    if (confirm === id) {
+      setConfirm(null);
+      return void remove(id);
+    }
+    setConfirm(id);
+    setTimeout(() => setConfirm((c) => (c === id ? null : c)), 4000);
+  };
   const citing = async (patch: Partial<Pick<References, 'style' | 'list'>>) => {
     const d = await run(() => api.refs.setCiting(session, patch));
     if (d) onData(d);
@@ -171,20 +184,24 @@ export function RefsDialog({ session, references, onData, flush, onConflict, onC
                       }}
                     />
                   </HStack>
+                  {sorted.length > 0 && <TextInput label="목록에서 찾기" value={filter} onChange={setFilter} placeholder="저자·제목·연도" />}
+                  {sorted.length > 0 && !shown.length && <p className="empty">찾은 출처가 없습니다.</p>}
                   {sorted.length ? (
                     <ul className="refs-list">
-                      {sorted.map((r, i) => (
+                      {shown.map(({ r, entry }) => (
                         <li key={r.id}>
                           <button
                             type="button"
+                            className="ref-open"
                             onClick={() => {
                               setDraft(r);
                               setInfo(null);
                               setMode('edit');
                             }}
                           >
-                            <Runs runs={entries[i]} />
+                            <Runs runs={entry} />
                           </button>
+                          <Button label={confirm === r.id ? '정말 지우기' : '지우기'} aria-label={`${confirm === r.id ? '정말 지우기' : '지우기'}: ${r.title}`} variant="ghost" size="sm" style={{ flexShrink: 0 }} onClick={() => askRemove(r.id)} />
                         </li>
                       ))}
                     </ul>

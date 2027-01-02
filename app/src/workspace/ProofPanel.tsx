@@ -99,7 +99,16 @@ export function ProofPanel({ data, onCheck, onOpen, onFix, onSetProofing, onClos
   const choices = !active ? [] : active.issue.fix !== undefined ? [active.issue.fix] : kind === 'spell' ? (suggested ?? []) : [];
 
   return (
-    <VStack gap={3} className="search-panel" role="region" aria-label="교정">
+    <VStack gap={3} className="search-panel"
+      role="region"
+      aria-label="교정"
+      onKeyDown={(e) => {
+        // 한글 조합을 취소하거나 열린 목록을 닫는 Esc는 그대로 둔다
+        if (e.key !== 'Escape' || e.nativeEvent.isComposing || e.defaultPrevented || (e.target as Element).closest('[aria-expanded=true][role=combobox], [popover]')) return;
+        e.preventDefault();
+        onClose();
+      }}
+    >
       <HStack gap={1} vAlign="center">
         <Text type="label" className="panel-title">
           교정

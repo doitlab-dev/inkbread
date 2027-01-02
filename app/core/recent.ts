@@ -63,14 +63,14 @@ export function addRecent(file: string, entry: Omit<RecentEntry, 'openedAt'>, no
   });
 }
 
-/** 목록에 없는 프로젝트면 아무것도 하지 않는다 */
-export function savePlace(file: string, dir: string, place: Place): Promise<void> {
+/** 차례는 그대로 두고 이름이나 보던 자리만 바꾼다. 목록에 없는 프로젝트면 아무것도 하지 않는다 */
+export function updateRecent(file: string, dir: string, patch: Partial<Pick<RecentEntry, 'title' | 'place'>>): Promise<void> {
   return serial(async () => {
     const target = path.resolve(dir);
     const list = await loadRecent(file);
     const entry = list.find((e) => path.resolve(e.dir) === target);
     if (!entry) return;
-    entry.place = place;
+    Object.assign(entry, patch);
     await atomicWrite(file, JSON.stringify(list, null, 2) + '\n');
   });
 }

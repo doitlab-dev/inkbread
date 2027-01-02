@@ -32,6 +32,8 @@ interface Props {
   onUpdate(docId: string, patch: DocMetaPatch): Promise<boolean>;
   onSetList(kind: 'statuses' | 'labels', items: (NamedItem | Label)[]): void;
   onSetCollections(items: Collection[]): void;
+  /** 컬렉션에 넣거나 뺀다 */
+  onCollect(collectionId: string, docId: string, on: boolean): void;
   /** 스냅샷을 찍기 전에 화면의 글을 저장한다 */
   flush(): Promise<boolean>;
   /** 되돌린 글로 에디터를 바꾼다 (그 문서가 열려 있을 때만) */
@@ -67,7 +69,7 @@ export function Inspector(props: Props) {
 
 const splitKeywords = (s: string) => [...new Set(s.split(',').map((k) => k.trim()).filter(Boolean))];
 
-function Info({ data, docId, readOnly, onUpdate, onSetList, onSetCollections, registerFlush }: Props & { docId: string }) {
+function Info({ data, docId, readOnly, onUpdate, onSetList, onSetCollections, onCollect, registerFlush }: Props & { docId: string }) {
   const meta = data.docs[docId];
   const [title, setTitle] = useState(meta.title);
   const [synopsis, setSynopsis] = useState(meta.synopsis);
@@ -82,13 +84,6 @@ function Info({ data, docId, readOnly, onUpdate, onSetList, onSetCollections, re
   // 입력칸 값과 저장된 값을 ref로 들고 있어, 문서를 바꾸거나 창을 닫을 때 확정 안 된 입력도 저장한다
   const fields = useRef({ title, synopsis, notes, keywords, target });
   fields.current = { title, synopsis, notes, keywords, target };
-  // 저장 응답이 오기 전에 이어서 눌러도 앞의 변경이 남게 최신 컬렉션을 든다
-  const collections = useRef(data.collections);
-  useEffect(() => void (collections.current = data.collections), [data.collections]);
-  const setCollections = (items: Collection[]) => {
-    collections.current = items;
-    onSetCollections(items);
-  };
   const metaRef = useRef(meta);
   metaRef.current = meta;
   const commit = async (keys: (keyof typeof fields.current)[] = ['title', 'synopsis', 'notes', 'keywords', 'target']) => {
@@ -149,7 +144,7 @@ function Info({ data, docId, readOnly, onUpdate, onSetList, onSetCollections, re
       <VStack gap={1} className="group-start">
         <HStack gap={1} vAlign="center">
           <Text type="supporting" color="secondary" className="binder-title">컬렉션</Text>
-          <NamedListEditor what="컬렉션" items={data.collections} onChange={setCollections} />
+          <NamedListEditor what="컬렉션" items={data.collections} onChange={onSetCollections} />
         </HStack>
         {data.collections.map((c) => (
           <CheckboxInput
@@ -158,7 +153,7 @@ function Info({ data, docId, readOnly, onUpdate, onSetList, onSetCollections, re
             size="sm"
             value={c.docIds.includes(docId)}
             isDisabled={readOnly}
-            onChange={(on) => setCollections(collections.current.map((x) => (x.id === c.id ? { ...x, docIds: on ? [...x.docIds, docId] : x.docIds.filter((d) => d !== docId) } : x)))}
+            onChange={(on) => onCollect(c.id, docId, on)}
           />
         ))}
       </VStack>

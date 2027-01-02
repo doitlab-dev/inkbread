@@ -41,6 +41,7 @@ export function DocLinkButton({ data, docId, isInLink, isDisabled, isOpen, onOpe
       isEnabled={!isDisabled}
       onOpenChange={onOpenChange}
       content={
+        isOpen && !options.length ? <p className="empty">이어 둘 다른 문서가 없습니다. 문서를 하나 더 만든 뒤 걸 수 있습니다.</p> :
         <Selector
           label="이어 둘 문서"
           description={`누르면 옆에 열리고, ${MOD} 키를 누른 채 누르면 그 문서로 갑니다.`}

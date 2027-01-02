@@ -9,7 +9,7 @@ import type { ExportFormat } from '../core/exportFormat.js';
 import { printHtml } from '../core/exportHtml.js';
 
 export async function bookToPdf(book: Book, format: ExportFormat, appRoot: string): Promise<Uint8Array> {
-  const fontCss = ['noto-serif-kr', 'noto-sans-kr'].map((n) => pathToFileURL(path.join(appRoot, 'node_modules', '@fontsource-variable', n, 'index.css')).href);
+  const fontCss = [pathToFileURL(path.join(appRoot, 'dist', 'assets', 'pdfFonts.css')).href];
   // 긴 원고는 주소(data:)에 다 들어가지 않아 임시 파일로 연다
   const dir = await mkdtemp(path.join(os.tmpdir(), 'inkbread-pdf-'));
   let win: BrowserWindow | undefined;

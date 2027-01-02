@@ -1,5 +1,5 @@
 // 바인더: 원고·자료·휴지통 트리. 끌어다 놓아 순서·위치를 바꾸고, 두 번 눌러 이름을 바꾼다.
-import { useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { Button } from '@astryxdesign/core/Button';
 import { HStack, Stack } from '@astryxdesign/core/Layout';
 import { Icon } from '@astryxdesign/core/Icon';
@@ -16,6 +16,7 @@ import type { BinderNode, ProjectFile, Section } from '../../core/schema';
 import type { MoveTarget } from '../../core/binder';
 import type { NewDocWhere } from '../../electron/api';
 import { episodeNumbers, nextPart } from '../../core/episodes';
+import { isMac } from '../platform';
 import { popDocMenu, popMenu } from './docMenu';
 import { docTitle, dropTarget, findLoc, SECTION_LABEL, type DropPos } from './tree';
 
@@ -33,6 +34,8 @@ interface Props {
   onTrash(id: string): void;
   onRestore(id: string): void;
   onPurge(id: string): void;
+  onDuplicate(id: string): void;
+  onSide(id: string): void;
   onToggleBookmark(id: string): void;
   onLeaveCollection(collectionId: string, id: string): void;
   /** 접어 둔 폴더와 구역. 접고 펼 때 이 안을 고치고 onFold를 부른다 */
@@ -135,6 +138,18 @@ export function Binder(props: Props) {
     if (el.matches('input') || (row && !at) || at?.section === 'trash') return;
     e.preventDefault();
     void popDocMenu(() => latest.current, at?.docId, { section: (at?.section as Section) ?? 'body' }, props);
+  };
+
+  // 자판으로 고른 줄을 휴지통으로. 맥은 파인더처럼 Cmd+Delete도
+  const onKeyDown = (e: KeyboardEvent) => {
+    const el = e.target as HTMLElement;
+    if (e.repeat || el.matches('input') || !(e.key === 'Delete' || (isMac && e.metaKey && e.key === 'Backspace'))) return;
+    const row = el.closest('[role=treeitem]');
+    const at = row?.querySelector<HTMLElement>('[data-doc-id]');
+    const id = at?.closest('[role=treeitem]') === row ? at?.dataset.docId : undefined;
+    if (!id || findLoc(data, id)?.section === 'trash') return;
+    e.preventDefault();
+    props.onTrash(id);
   };
 
   const selectedSection = selectedId ? findLoc(data, selectedId)?.section : undefined;
@@ -320,7 +335,7 @@ export function Binder(props: Props) {
             <Button label="휴지통으로" isIconOnly tooltip="휴지통으로" icon={<Icon icon={BasketIcon} size="sm" />} variant="ghost" size="sm" onClick={() => props.onTrash(selectedId)} />
           ))}
       </HStack>
-      <div className="binder-tree" ref={treeRef} onContextMenu={onContextMenu}>
+      <div className="binder-tree" ref={treeRef} onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
         <TreeList items={items} density="compact" variant="noGuides" />
       </div>
       <UpdateNotice isCompact />
@@ -351,7 +366,7 @@ function ProjectName({ title, onSave }: { title: string; onSave(title: string): 
   const save = () => {
     const next = value.trim();
     setValue(next || title);
-    if (next) onSave(next);
+    onSave(next || title); // 비우면 앞서 저장하지 못한 이름도 버린다
   };
   return (
     <div className="draft-field" onBlur={save} onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && save()}>

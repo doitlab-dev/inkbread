@@ -47,7 +47,7 @@ export function SidePane({ session, data, docId, width, textStyle, canSwap, onPi
   const options = useMemo(() => {
     const list = docOptions(data);
     // 휴지통에 있는 문서도 링크로 열 수 있다
-    return docId && !list.some((o) => o.value === docId) ? [...list, { value: docId, label: `${data.docs[docId].title} · 휴지통` }] : list;
+    return docId && !list.some((o) => o.value === docId) ? [...list, { value: docId, title: data.docs[docId].title, label: `${data.docs[docId].title} · 휴지통` }] : list;
   }, [data, docId]);
   const body = shown && shown.id === docId ? shown.body : undefined;
 

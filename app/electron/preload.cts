@@ -32,6 +32,7 @@ const api: InkBreadApi = {
     restore: call('binder:restore'),
     emptyTrash: call('binder:empty-trash'),
     purge: call('binder:purge'),
+    duplicate: call('binder:duplicate'),
     setList: call('binder:set-list'),
     setCollections: call('binder:set-collections'),
     toggleBookmark: call('binder:toggle-bookmark'),
@@ -66,6 +67,7 @@ const api: InkBreadApi = {
   },
   import: {
     pick: call('import:pick'),
+    dropped: call('import:dropped'),
     run: call('import:run'),
     drop: call('import:drop'),
   },
@@ -77,6 +79,7 @@ const api: InkBreadApi = {
     openLink: call('export:open-link'),
     run: call('export:run'),
     reveal: call('export:reveal'),
+    open: call('export:open'),
   },
   snapshot: {
     read: call('snapshot:read'),
@@ -110,6 +113,11 @@ const api: InkBreadApi = {
       const listener = (_e: IpcRendererEvent, change: Parameters<typeof fn>[0]) => fn(change);
       ipcRenderer.on('event:external-change', listener);
       return () => ipcRenderer.removeListener('event:external-change', listener);
+    },
+    onStay(fn) {
+      const listener = () => fn();
+      ipcRenderer.on('event:stay', listener);
+      return () => ipcRenderer.removeListener('event:stay', listener);
     },
     onFlushRequest(fn) {
       const listener = (_e: IpcRendererEvent, token: string) => {

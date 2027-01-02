@@ -22,6 +22,8 @@ export type MenuCommand =
   | FormatCommand
   | 'new-doc'
   | 'new-folder'
+  | 'rename'
+  | 'duplicate'
   | 'open-project'
   | 'open-recent'
   | 'import'
@@ -123,6 +125,8 @@ export interface InkBreadApi {
     emptyTrash(session: string): Promise<Result<ProjectFile>>;
     /** 휴지통의 문서 하나를 아래까지 아주 지운다. confirmed에 없는 문서가 들어 있으면 지우지 않는다 */
     purge(session: string, id: string, confirmed: string[]): Promise<Result<ProjectFile>>;
+    /** 아래까지 베껴 바로 뒤에 둔다. id는 베낀 문서 */
+    duplicate(session: string, id: string): Promise<Result<{ id: string; data: ProjectFile }>>;
     /** 상태·라벨 목록을 통째로 바꾼다. 빠진 것을 쓰던 문서는 '없음'이 된다 */
     setList(session: string, kind: 'statuses' | 'labels', items: (NamedItem | Label)[]): Promise<Result<ProjectFile>>;
     /** 컬렉션 목록을 통째로 바꾼다 */
@@ -180,6 +184,8 @@ export interface InkBreadApi {
   import: {
     /** 파일을 고르는 창을 띄워 읽는다. 원고에는 아직 넣지 않는다. 취소하면 null */
     pick(session: string): Promise<Result<ImportPreview | null>>;
+    /** 창에 끌어다 놓은 파일을 읽는다 */
+    dropped(session: string, name: string, data: Uint8Array): Promise<Result<ImportPreview>>;
     /** 고른 파일을 원고 끝에 넣는다. id는 처음 글 문서 */
     run(session: string, split: boolean): Promise<Result<{ id: string; data: ProjectFile }>>;
     /** 고른 파일을 잊는다 */
@@ -198,6 +204,8 @@ export interface InkBreadApi {
     run(session: string, options: ExportOptions): Promise<Result<string | null>>;
     /** 마지막으로 내보낸 파일을 폴더에서 보여 준다 */
     reveal(): Promise<Result<null>>;
+    /** 마지막으로 내보낸 파일을 그 형식의 프로그램으로 연다 */
+    open(): Promise<Result<null>>;
   };
   snapshot: {
     list(session: string, id: string): Promise<Result<SnapshotInfo[]>>;
@@ -227,6 +235,8 @@ export interface InkBreadApi {
     onMenu(fn: (command: MenuCommand, arg?: string) => void): () => void;
     onUpdate(fn: (state: UpdateState) => void): () => void;
     onExternalChange(fn: (change: ExternalChange) => void): () => void;
+    /** 닫으려다 그만뒀다: 막은 입력을 푼다 */
+    onStay(fn: () => void): () => void;
     /** 창을 닫기 전에 메인이 부른다. 화면에 남은 글을 저장하고, 다 저장했으면 true (충돌·오류로 못 했으면 false) */
     onFlushRequest(fn: () => Promise<boolean>): () => void;
   };

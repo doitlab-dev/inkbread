@@ -261,6 +261,7 @@ export function ExportDialog({ session, data, selectedId, onData, flush, registe
                     <div role="status" className="export-done">
                       {done && <Text type="supporting">‘{done}’ 파일을 만들었습니다.</Text>}
                     </div>
+                    {done && <Button label="파일 열기" variant="ghost" onClick={() => void api.export.open().then((r) => !r.ok && setError(r.error))} />}
                     {done && <Button label="폴더에서 보기" variant="ghost" onClick={() => void api.export.reveal()} />}
                     <Button label={busy ? '만드는 중' : `${TYPES[settings.type].label} 파일로 내보내기`} variant="primary" isLoading={busy} isDisabled={busy || isbnWrong} onClick={() => void run()} />
                   </>

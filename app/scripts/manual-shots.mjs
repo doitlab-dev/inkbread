@@ -202,7 +202,7 @@ try {
   await page.getByLabel('찾을 말', { exact: true }).fill('원고');
   await page.getByLabel('바꿀 말', { exact: true }).fill('원고지');
   await page.locator('.search-hit').first().waitFor();
-  await shot('search', { area: '.search-panel', pad: 0, maxHeight: 420, marks: [page.getByLabel('찾을 말', { exact: true }), page.getByLabel('바꿀 말', { exact: true }), btn('모두 바꾸기'), '.search-hit'] });
+  await shot('search', { area: '.search-panel', pad: 0, maxHeight: 420, marks: [page.getByLabel('찾을 말', { exact: true }), page.getByLabel('바꿀 말', { exact: true }), btn('모두 바꾸기'), '.search-hit:not([aria-label="이름으로 찾은 문서"] *)'] });
   await btn('찾기 닫기').click();
 
   await page.locator('.tiptap').first().click();
@@ -234,6 +234,43 @@ try {
   await shot('stores', { area: dialog, pad: 0 });
   await btn('돌아가기').click();
   await k.press('Escape');
+
+  // 내 서식: 기본 서식을 복사해서 고치는 화면 (저장하지 않는다)
+  await menu('export');
+  await dialog.waitFor();
+  await btn('복사해서 고치기').click();
+  await wait(500);
+  await shot('layout', { area: dialog, pad: 0, marks: [page.getByLabel('서식 이름'), page.getByRole('combobox', { name: '판형' }), btn('서식 저장')] });
+  await btn('취소').click();
+  await k.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
+
+  // 참고문헌
+  await btn('참고문헌').click();
+  await dialog.waitFor();
+  for (const [title, who, year] of [['골목 빵집의 사계절', '한지우', '2019'], ['새벽 노동의 기록', '오민서', '2022']]) {
+    await btn('출처 더하기').click();
+    await dialog.getByLabel('제목', { exact: true }).fill(title);
+    await dialog.getByLabel(/저자/).first().fill(who);
+    await dialog.getByLabel(/연도/).first().fill(year);
+    await btn('저장').click();
+    await dialog.getByText(title).first().waitFor();
+  }
+  await shot('refs', { area: dialog, pad: 0, marks: [dialog.getByRole('combobox', { name: '인용 양식' }), btn('출처 더하기'), btn('RIS 파일 가져오기'), btn('Zotero에서 가져오기'), dialog.getByLabel('목록에서 찾기')] });
+  await k.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
+
+  // 책갈피와 컬렉션
+  await page.locator('.bookmark').click();
+  await page.locator('.inspector-body').getByRole('button', { name: /컬렉션/ }).click();
+  await btn('컬렉션 더하기').click();
+  await page.locator(POP).getByRole('textbox').last().fill('해수의 비밀');
+  await k.press('Enter');
+  await wait(300);
+  await k.press('Escape');
+  await page.getByRole('checkbox', { name: '해수의 비밀' }).click();
+  await page.locator('.binder [data-ref-id]').first().waitFor();
+  await shot('bookmark', { marks: ['.bookmark', page.locator('.binder [data-ref-id]').first(), page.locator('.inspector-body').getByRole('button', { name: /컬렉션/ })] });
 
   // 다른 기기에서 같은 문서를 고쳤을 때의 안내
   await wait(500);

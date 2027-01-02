@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdir } from 'node:fs/promises';
+import { readdir, rm } from 'node:fs/promises';
 import path from 'node:path';
-import { createDoc, createProject, openProject, type Project } from './project.js';
-import { addWritten, emptyTrash, locate, moveDoc, purgeDoc, renameDoc, restoreDoc, setCollections, setNamedList, setSessionTarget, toggleBookmark, trashDoc, updateDocMeta } from './binder.js';
+import { createDoc, createProject, openProject, readDoc, writeDoc, type Project } from './project.js';
+import { addWritten, duplicateDoc, emptyTrash, locate, moveDoc, purgeDoc, renameDoc, restoreDoc, setCollections, setNamedList, setSessionTarget, toggleBookmark, trashDoc, updateDocMeta } from './binder.js';
 import type { BinderNode } from './schema.js';
 import { tmpDir } from './testutil.js';
 
@@ -92,6 +92,29 @@ test('휴지통에서 하나만 아주 지운다: 아래까지 지우고, 나머
   const q = await openProject(p.dir);
   assert.deepEqual(shape(q, q.data.binder.trash), ['메모']);
   assert.deepEqual(await readdir(path.join(p.dir, 'docs')), [`${memo}.md`]);
+});
+
+test('복제: 아래까지 글과 정보를 베껴 바로 뒤에 두고, 원본과 따로 고친다', async () => {
+  const { p, part, c1, memo } = await setup();
+  await writeDoc(p, c1, '원본 글\n');
+  await updateDocMeta(p, c1, { synopsis: '줄거리', keywords: ['빵집'] });
+  await toggleBookmark(p, c1);
+  const copy = await duplicateDoc(p, part);
+  const q = await openProject(p.dir);
+  assert.deepEqual(shape(q, q.data.binder.body), [['1부', ['1장', '2장']], ['1부 사본', ['1장', '2장']]]);
+  const inner = q.data.binder.body[1].children[0].id;
+  assert.equal(q.data.binder.body[1].id, copy);
+  assert.equal(await readDoc(q, inner), '원본 글\n');
+  assert.deepEqual([q.data.docs[inner].synopsis, q.data.docs[inner].keywords, q.data.bookmarks], ['줄거리', ['빵집'], [c1]]);
+  await writeDoc(q, inner, '고친 글\n');
+  assert.equal(await readDoc(q, c1), '원본 글\n');
+  // 읽지 못하는 문서가 있으면 아무것도 남기지 않는다
+  const before = await readdir(path.join(q.dir, 'docs'));
+  await rm(path.join(q.dir, 'docs', `${memo}.md`));
+  await assert.rejects(duplicateDoc(q, memo));
+  assert.deepEqual(await readdir(path.join(q.dir, 'docs')), before.filter((f) => f !== `${memo}.md`));
+  await trashDoc(q, c1);
+  await assert.rejects(duplicateDoc(q, c1), /휴지통/);
 });
 
 test('새 문서를 원하는 자리에 넣는다', async () => {

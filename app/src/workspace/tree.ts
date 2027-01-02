@@ -92,9 +92,9 @@ export function pathOf(data: ProjectFile, id: string): string {
 }
 
 /** 문서 고르기 목록: 휴지통을 뺀 모든 문서를 바인더 순서로. 같은 이름(1절 등)을 구별하게 있는 곳을 붙인다 */
-export function docOptions(data: ProjectFile): { value: string; label: string }[] {
+export function docOptions(data: ProjectFile): { value: string; label: string; title: string }[] {
   const episodes = episodeNumbers(data);
-  const walk = (nodes: BinderNode[], where: string): { value: string; label: string }[] =>
-    nodes.flatMap((n) => [{ value: n.id, label: `${docTitle(data, n.id, episodes)} · ${where}` }, ...walk(n.children, data.docs[n.id].title)]);
+  const walk = (nodes: BinderNode[], where: string): { value: string; label: string; title: string }[] =>
+    nodes.flatMap((n) => [{ value: n.id, title: docTitle(data, n.id, episodes), label: `${docTitle(data, n.id, episodes)} · ${where}` }, ...walk(n.children, data.docs[n.id].title)]);
   return (Object.keys(data.binder) as Section[]).filter((s) => s !== 'trash').flatMap((s) => walk(data.binder[s], SECTION_LABEL[s]));
 }

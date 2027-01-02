@@ -7,7 +7,7 @@ import { checkProjectName, createDoc, createProject, openProject, ProjectError, 
 import { setTitle } from './binder.js';
 import { newDocMeta, newId, ProjectFormatError } from './schema.js';
 import { NewerFormatError } from './migrate.js';
-import { addRecent, loadRecent, normalizePlace, removeRecent, savePlace } from './recent.js';
+import { addRecent, loadRecent, normalizePlace, removeRecent, updateRecent } from './recent.js';
 import { tmpDir } from './testutil.js';
 
 test('만들기 → 문서 만들고 쓰기 → 다시 열기', async () => {
@@ -29,8 +29,8 @@ test('만들기 → 문서 만들고 쓰기 → 다시 열기', async () => {
 test('보던 자리: 다시 열어도 남고, 목록에 없으면 두지 않고, 이상한 값은 버린다', async () => {
   const file = path.join(await tmpDir(), 'recent.json');
   await addRecent(file, { dir: '/a', title: 'a' });
-  await savePlace(file, '/a', { doc: 'd1', collapsed: ['f1'] });
-  await savePlace(file, '/b', { doc: 'd2', collapsed: [] });
+  await updateRecent(file, '/a', { place: { doc: 'd1', collapsed: ['f1'] } });
+  await updateRecent(file, '/b', { place: { doc: 'd2', collapsed: [] } });
   const [a, ...rest] = await addRecent(file, { dir: '/a', title: '새 이름' });
   assert.deepEqual([a.title, a.place, rest.length], ['새 이름', { doc: 'd1', collapsed: ['f1'] }, 0]);
   assert.deepEqual(normalizePlace({ doc: 3, collapsed: ['x', 1] }), { doc: null, collapsed: ['x'] });

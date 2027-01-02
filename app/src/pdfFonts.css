@@ -1,0 +1,3 @@
+/* PDF 내보내기(electron/pdf.ts)가 읽는 글꼴. 화면과 같은 글꼴 파일을 쓴다 */
+@import '@fontsource-variable/noto-serif-kr/index.css';
+@import '@fontsource-variable/noto-sans-kr/index.css';

@@ -62,6 +62,8 @@ export interface EditorHandle {
   whileBusy<T>(fn: () => Promise<T>): Promise<T>;
   /** 창·프로젝트를 닫는 중: 다 저장한 뒤 더 입력하지 못하게 막는다 (풀지 않는다) */
   freeze(): void;
+  /** freeze로 막은 것을 푼다 */
+  thaw(): void;
   /** 앱 밖에서 이 문서가 바뀌었다는 알림 */
   externalChange(): Promise<void>;
 }
@@ -90,6 +92,8 @@ interface Props {
   onOpenLink(id: string, jump: boolean): void;
   /** 참고문헌 창을 연다 */
   onManageRefs(): void;
+  /** 도구줄에 뜨는 창을 열려고 집중 모드에서 나온다 */
+  onLeaveFocus(): void;
   /** 저장할 때마다 지난 저장보다 늘거나 준 글자 수 */
   onWritten(chars: number): void;
   /** 상태 줄에 둘 것 (오늘 쓴 양) */
@@ -100,7 +104,7 @@ interface Props {
   guide?: ReactNode;
 }
 
-export function EditorPane({ ref, session, data, docId, readOnly, onSnapshotsChanged, target, onSetTarget, view, isBookmarked, onToggleBookmark, onOpenLink, onManageRefs, onWritten, statusExtra, isFocusMode, guide }: Props) {
+export function EditorPane({ ref, session, data, docId, readOnly, onSnapshotsChanged, target, onSetTarget, view, isBookmarked, onToggleBookmark, onOpenLink, onManageRefs, onLeaveFocus, onWritten, statusExtra, isFocusMode, guide }: Props) {
   const [status, setStatusState] = useState<SaveStatus>('idle');
   const [message, setMessage] = useState<string | null>(null);
   const statusRef = useRef<SaveStatus>('idle');
@@ -384,6 +388,11 @@ export function EditorPane({ ref, session, data, docId, readOnly, onSnapshotsCha
         setIsBusy(true);
         applyEditable();
       },
+      thaw: () => {
+        busy.current--;
+        setIsBusy(busy.current > 0);
+        applyEditable();
+      },
       externalChange: async () => {
         // 진행 중인 저장을 기다린 뒤 판단한다
         await saving.current;
@@ -515,7 +524,11 @@ export function EditorPane({ ref, session, data, docId, readOnly, onSnapshotsCha
       const id = loaded.current; // 그사이 다른 문서를 열었으면 하지 않는다
       return void setTimeout(() => loaded.current === id && formatRef.current(command), 60);
     }
-    if (command === 'link') return void (editor?.isActive('docLink') ? unlink() : setLinkOpen(true));
+    if (command === 'link') {
+      if (editor?.isActive('docLink')) return void unlink();
+      onLeaveFocus();
+      return setLinkOpen(true);
+    }
     const c = cmd();
     if (command === 'bold') c?.toggleBold().run();
     else if (command === 'italic') c?.toggleItalic().run();

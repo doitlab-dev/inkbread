@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { atomicWrite, cleanTempFiles, flushWrites } from '../core/atomicWrite.js';
 import { backupProject } from '../core/backup.js';
-import { addRefs, addWritten, emptyTrash, purgeDoc, imageType, MAX_COVER, moveDoc, readCover, removeRef, restoreDoc, saveRef, setBook, setCiting, setCollections, setTemplate, setTitle, setCover, setNamedList, setProjectTarget, setProofing, setSessionTarget, toggleBookmark, trashDoc, updateDocMeta, type DocMetaPatch, type MoveTarget } from '../core/binder.js';
+import { addRefs, addWritten, duplicateDoc, emptyTrash, purgeDoc, imageType, MAX_COVER, moveDoc, readCover, removeRef, restoreDoc, saveRef, setBook, setCiting, setCollections, setTemplate, setTitle, setCover, setNamedList, setProjectTarget, setProofing, setSessionTarget, toggleBookmark, trashDoc, updateDocMeta, type DocMetaPatch, type MoveTarget } from '../core/binder.js';
 import { collectBook, type ExportScope } from '../core/book.js';
 import { bookToDocx } from '../core/docx.js';
 import { bookToEpub } from '../core/epub.js';
@@ -25,7 +25,7 @@ import { replaceInProject, searchProject } from '../core/projectSearch.js';
 import { PROOF_KINDS, type ProofKind } from '../core/proof.js';
 import { proofProject } from '../core/projectProof.js';
 import { misspelled, suggestions } from './spell.js';
-import { addRecent, loadRecent, normalizePlace, removeRecent, savePlace } from '../core/recent.js';
+import { addRecent, loadRecent, normalizePlace, removeRecent, updateRecent } from '../core/recent.js';
 import { flushSettings, loadSettings, removeFormat, saveFormat, updateExports, updateView } from '../core/settings.js';
 import { createSnapshot, deleteSnapshot, listSnapshots, readSnapshot, restoreSnapshot } from '../core/snapshots.js';
 import { REF_TEXT, type Collection, type DocKind, type Label, type Ref, type References, type Target } from '../core/schema.js';
@@ -114,7 +114,11 @@ function shutdown(): Promise<boolean> {
           defaultId: 0,
           cancelId: 0,
         });
-        if (response === 0) return false;
+        if (response === 0) {
+          // 늦게라도 다 저장하면 화면이 스스로 입력을 막는다. 닫지 않기로 했으니 풀게 한다
+          win?.webContents.send('event:stay');
+          return false;
+        }
       }
       await writingExport?.catch(() => {});
       await closeCurrent();
@@ -231,9 +235,10 @@ async function setCurrent(project: Project): Promise<OpenedProject> {
   current = { project, session, stopWatch, dirty: false, backupTimer };
   // 최근 목록 저장이 실패해도 프로젝트는 연 상태로 둔다
   const recent = await addRecent(recentFile(), { dir: project.dir, title: project.data.title }).catch((err) => console.error('[recent]', err));
+  const known = recent ?? (await loadRecent(recentFile()).catch(() => []));
   win?.setTitle(`${project.data.title} — InkBread`);
   void refreshMenu();
-  return { dir: project.dir, data: project.data, session, place: normalizePlace(recent?.[0]?.place), conflicts: await findConflictFiles(project).catch(() => []) };
+  return { dir: project.dir, data: project.data, session, place: normalizePlace(known.find((e) => path.resolve(e.dir) === path.resolve(project.dir))?.place), conflicts: await findConflictFiles(project).catch(() => []) };
 }
 
 /** 이번 세션의 프로젝트. 바꾸는 요청이면 백업할 거리가 생겼다고 표시한다 */
@@ -289,7 +294,7 @@ handle('project:forget-recent', async (dir) => {
 });
 
 handle('project:save-place', async (session, place) => {
-  await savePlace(recentFile(), projectFor(session).dir, normalizePlace(place));
+  await updateRecent(recentFile(), projectFor(session).dir, { place: normalizePlace(place) });
   return null;
 });
 handle('project:reveal', async (dir) => {
@@ -366,6 +371,11 @@ handle('binder:empty-trash', async (session) => {
   await emptyTrash(p, () => backupProject(p, backupRoot()).then(() => {}));
   return p.data;
 });
+handle('binder:duplicate', async (session, id) => {
+  const p = projectFor(session, true);
+  const copy = await duplicateDoc(p, str(id, '문서 ID'));
+  return { id: copy, data: p.data };
+});
 handle('binder:purge', async (session, id, confirmed) => {
   if (!Array.isArray(confirmed)) throw new Error('확인한 문서 값이 잘못됐습니다');
   const p = projectFor(session, true);
@@ -408,7 +418,7 @@ handle('binder:set-template', async (session, id) => {
 handle('binder:set-title', async (session, title) => {
   const p = projectFor(session, true);
   await setTitle(p, str(title, '이름'));
-  await addRecent(recentFile(), { dir: p.dir, title: p.data.title }).catch((err) => console.error('[recent]', err));
+  await updateRecent(recentFile(), p.dir, { title: p.data.title }).catch((err) => console.error('[recent]', err));
   // 저장하는 동안 다른 프로젝트를 열었으면 창 제목은 그 프로젝트의 것이다
   if (current?.session === session) win?.setTitle(`${p.data.title} — InkBread`);
   void refreshMenu();
@@ -517,18 +527,28 @@ handle('refs:zotero', (query) => searchZotero(str(query, '찾을 말')));
 
 /** 고른 파일. 넣는 방법을 정할 때까지 여기 둔다 */
 let picked: { session: unknown; file: Imported; parts: NewDoc[] | null } | null = null;
+const MAX_IMPORT = 300 * 1024 * 1024;
 handle('import:pick', async (session) => {
   projectFor(session);
   if (!win) return null;
   const r = await dialog.showOpenDialog(win, { title: '파일 가져오기', buttonLabel: '고르기', properties: ['openFile'], filters: [{ name: '워드·한글 문서', extensions: ['docx', 'hwpx', 'hwp', 'doc'] }] });
   if (r.canceled || !r.filePaths[0]) return null;
-  if ((await stat(r.filePaths[0])).size > 300 * 1024 * 1024) throw new Error('파일이 너무 큽니다');
-  const file = readManuscript(path.basename(r.filePaths[0]), new Uint8Array(await readFile(r.filePaths[0])));
+  if ((await stat(r.filePaths[0])).size > MAX_IMPORT) throw new Error('파일이 너무 큽니다');
+  return preview(session, path.basename(r.filePaths[0]), new Uint8Array(await readFile(r.filePaths[0])));
+});
+/** 창에 끌어다 놓은 파일. 화면이 읽은 내용을 받는다 (화면에 경로를 주지 않는다) */
+handle('import:dropped', async (session, name, data) => {
+  projectFor(session);
+  if (!(data instanceof Uint8Array) || data.length > MAX_IMPORT) throw new Error('파일이 너무 큽니다');
+  return preview(session, path.basename(str(name, '파일 이름')), data);
+});
+function preview(session: unknown, name: string, data: Uint8Array) {
+  const file = readManuscript(name, data);
   const parts = splitDocs(file);
   picked = { session, file, parts };
   const flat = (docs: NewDoc[], depth: number): { title: string; depth: number }[] => docs.flatMap((d) => [{ title: d.title, depth }, ...flat(d.children, depth + 1)]);
   return { name: file.name, parts: parts && flat(parts, 0), lost: file.lost };
-});
+}
 handle('import:run', async (session, split) => {
   const p = projectFor(session, true);
   if (!picked || picked.session !== session) throw new Error('가져올 파일을 다시 고르세요');
@@ -605,6 +625,11 @@ handle('export:run', async (session, options) => {
   await writingExport;
   lastExport = file;
   return path.basename(file);
+});
+handle('export:open', async () => {
+  const problem = lastExport && (await shell.openPath(lastExport));
+  if (problem) throw new Error(`파일을 열지 못했습니다. ‘폴더에서 보기’로 찾아 여세요. (${problem})`);
+  return null;
 });
 handle('export:reveal', async () => {
   if (lastExport) shell.showItemInFolder(lastExport);

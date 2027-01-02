@@ -10,11 +10,20 @@ export interface DocMenuActions {
   onStartRename(id: string): void;
   onTrash(id: string): void;
   onRestore(id: string): void;
+  onDuplicate(id: string): void;
+  /** 원고 옆에 띄운다 */
+  onSide(id: string): void;
   /** 휴지통의 문서를 아주 지울지 묻는다 */
   onPurge(id: string): void;
 }
 
 type Item = [string, () => void] | null;
+
+/** 바인더의 그 줄이 가리키는 문서 (책갈피·컬렉션에 나온 것도). 구역 이름처럼 문서가 아니면 undefined */
+export function docOfRow(row: Element): string | undefined {
+  const at = [...row.querySelectorAll<HTMLElement>('[data-doc-id], [data-ref-id]')].find((e) => e.closest('[role=treeitem]') === row);
+  return at?.dataset.docId ?? at?.dataset.refId;
+}
 
 /** 마우스 자리에 메뉴를 띄우고 고른 일을 한다. id가 없으면(빈 곳) place에 더하는 메뉴 */
 export async function popDocMenu(getData: () => ProjectFile, id: string | undefined, place: NewDocWhere, on: DocMenuActions) {
@@ -47,6 +56,8 @@ function menuItems(data: ProjectFile, id: string | undefined, place: NewDocWhere
     add('아래에 새 문서', 'text', below),
     add('아래에 새 폴더', 'folder', below),
     null,
+    ['옆에 띄우기', () => on.onSide(id)],
+    ['복제', () => on.onDuplicate(id)],
     ['이름 바꾸기', () => on.onStartRename(id)],
     ['휴지통으로', () => on.onTrash(id)],
   ];

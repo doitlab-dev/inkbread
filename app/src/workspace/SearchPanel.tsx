@@ -1,5 +1,5 @@
 // 프로젝트 전체 찾기·바꾸기 (바인더 자리에 열린다). 본문만 찾고 휴지통은 뺀다.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@astryxdesign/core/Button';
 import { CheckboxInput } from '@astryxdesign/core/CheckboxInput';
 import { Icon } from '@astryxdesign/core/Icon';
@@ -10,6 +10,7 @@ import { XMarkIcon } from '@heroicons/react/24/outline';
 import type { FindOptions } from '../../core/findText';
 import type { ReplaceResult, SearchResult } from '../../core/projectSearch';
 import type { ProjectFile } from '../../core/schema';
+import { docOptions } from './tree';
 
 interface Props {
   data: ProjectFile;
@@ -20,10 +21,12 @@ interface Props {
   onReplace(ids: string[], options: FindOptions, replacement: string): Promise<ReplaceResult | null>;
   /** 문서를 열고 index번째로 찾은 곳으로 간다 */
   onOpen(id: string, options: FindOptions, index: number): void;
+  /** 이름으로 찾은 문서를 연다 */
+  onOpenDoc(id: string): void;
   onClose(): void;
 }
 
-export function SearchPanel({ data, focusKey, onFind, onReplace, onOpen, onClose }: Props) {
+export function SearchPanel({ data, focusKey, onFind, onReplace, onOpen, onOpenDoc, onClose }: Props) {
   const [query, setQuery] = useState('');
   const [matchCase, setMatchCase] = useState(false);
   const [replacement, setReplacement] = useState('');
@@ -76,6 +79,13 @@ export function SearchPanel({ data, focusKey, onFind, onReplace, onOpen, onClose
   const chosenCount = chosen.reduce((n, d) => n + d.count, 0);
   const shownCount = docs.reduce((n, d) => n + d.shown.length, 0);
 
+  // 이름은 화면에 보이는 대로(회차·씬 번호까지) 바로 찾는다
+  const titles = useMemo(() => {
+    const plain = (s: string) => (matchCase ? s : s.toLowerCase()).normalize('NFC');
+    const q = plain(query.trim());
+    return q ? docOptions(data).filter((o) => plain(o.title).includes(q)) : [];
+  }, [data, query, matchCase]);
+
   const replace = async () => {
     if (!found || !fresh) return;
     if (!confirming) {
@@ -97,7 +107,16 @@ export function SearchPanel({ data, focusKey, onFind, onReplace, onOpen, onClose
   };
 
   return (
-    <VStack gap={3} className="search-panel" role="search" aria-label="프로젝트에서 찾기">
+    <VStack gap={3} className="search-panel"
+      role="search"
+      aria-label="프로젝트에서 찾기"
+      onKeyDown={(e) => {
+        // 한글 조합을 취소하거나 열린 목록을 닫는 Esc는 그대로 둔다
+        if (e.key !== 'Escape' || e.nativeEvent.isComposing || e.defaultPrevented || (e.target as Element).closest('[aria-expanded=true][role=combobox], [popover]') || busy) return;
+        e.preventDefault();
+        onClose();
+      }}
+    >
       <HStack gap={1} vAlign="center">
         <Text type="label" className="panel-title">
           찾기·바꾸기
@@ -124,12 +143,22 @@ export function SearchPanel({ data, focusKey, onFind, onReplace, onOpen, onClose
       )}
       {found && (
         <Text type="supporting" color="secondary" data-testid="search-summary">
-          {total === 0 ? '찾은 곳이 없습니다' : `문서 ${docs.length.toLocaleString()}개, ${total.toLocaleString()}곳`}
+          {total === 0 ? (titles.length ? '본문에는 없습니다' : '찾은 곳이 없습니다') : `문서 ${docs.length.toLocaleString()}개, ${total.toLocaleString()}곳`}
           {shownCount < total && ` (앞의 ${shownCount.toLocaleString()}곳만 보임)`}
           {found.result.failed.length > 0 && ` · 못 읽은 문서 ${found.result.failed.length}개`}
         </Text>
       )}
       <div className="search-results">
+        {titles.length > 0 && (
+          <section aria-label="이름으로 찾은 문서">
+            <Text type="label">문서 이름 ({titles.length.toLocaleString()})</Text>
+            {titles.slice(0, 50).map((t) => (
+              <button key={t.value} type="button" className="search-hit" onClick={() => onOpenDoc(t.value)}>
+                {t.label}
+              </button>
+            ))}
+          </section>
+        )}
         {docs.map((d) => (
           <section key={d.id} aria-label={data.docs[d.id].title}>
             <CheckboxInput

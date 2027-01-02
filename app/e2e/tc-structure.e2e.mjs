@@ -151,7 +151,7 @@ try {
     await emptyTrash();
     await until(async () => !(await readJson()).docs[ids['다']], '아주 지움');
     assert.deepEqual((await readJson()).bookmarks, []);
-    assert.equal(await page.locator('.binder').getByText('책갈피').count(), 0);
+    await until(async () => (await page.locator('.binder').getByText('책갈피').count()) === 0, '바인더에서도 책갈피 빠짐');
     await page.locator('.side-body').getByText('옆에 볼 문서를 고르세요').waitFor();
     await page.getByRole('button', { name: '옆 문서 닫기' }).click();
     await open('링크 글');

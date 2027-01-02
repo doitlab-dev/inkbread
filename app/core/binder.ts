@@ -4,7 +4,7 @@
 import { constants, lstat, open, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { atomicWrite } from './atomicWrite.js';
-import { BINDER_LOCK, DOCS_DIR, peekDoc, ProjectError, saveProject, withLock, type Project } from './project.js';
+import { BINDER_LOCK, DOCS_DIR, hashOf, peekDoc, ProjectError, saveProject, withLock, type Project } from './project.js';
 import { removeAllSnapshots } from './snapshots.js';
 import { markdownToDoc } from './markdown.js';
 import { refKeys } from './refImport.js';
@@ -115,6 +115,42 @@ export function setProofing(project: Project, patch: { terms?: Term[]; words?: s
       project.data.terms = terms;
     }
     if (patch.words) project.data.words = [...new Set(patch.words.map((w) => String(w).trim()).filter(Boolean))];
+  });
+}
+
+/**
+ * 문서를 아래까지 베껴 바로 뒤에 둔다. 스냅샷·책갈피·컬렉션은 베끼지 않는다.
+ * 본문 파일을 먼저 다 쓴 뒤 project.json을 저장한다 (createDoc과 같은 순서)
+ */
+export function duplicateDoc(project: Project, id: string): Promise<string> {
+  return withLock(project, BINDER_LOCK, async () => {
+    const source = mustLocate(project, id);
+    if (source.section === 'trash') throw new ProjectError('휴지통에 있는 문서는 복제할 수 없습니다');
+    const ids = new Map(subtreeIds(source.node).map((d) => [d, newId()]));
+    const file = (d: string) => path.join(project.dir, DOCS_DIR, `${d}.md`);
+    try {
+      for (const [from, to] of ids) {
+        const text = await peekDoc(project, from); // 못 읽는 문서가 있으면 여기서 멈춘다
+        await atomicWrite(file(to), text);
+        project.known.set(to, hashOf(text));
+      }
+      const copy = (n: BinderNode): BinderNode => ({ id: ids.get(n.id)!, children: n.children.map(copy) });
+      await mutateNow(project, () => {
+        const { siblings, index, node } = mustLocate(project, id);
+        const created = new Date().toISOString();
+        for (const [from, to] of ids) project.data.docs[to] = { ...structuredClone(project.data.docs[from]), created };
+        const top = project.data.docs[ids.get(id)!];
+        if (top.title !== '제목 없음') top.title = `${top.title} 사본`;
+        siblings.splice(index + 1, 0, copy(node));
+      });
+    } catch (e) {
+      for (const to of ids.values()) {
+        project.known.delete(to);
+        await rm(file(to), { force: true }).catch(() => {});
+      }
+      throw e;
+    }
+    return ids.get(id)!;
   });
 }
 
